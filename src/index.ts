@@ -3,7 +3,7 @@ import { env } from "./config/env.js";
 import { logger } from "./infra/logger.js";
 import { sql } from "./infra/db/client.js";
 import { start, help, groupStatus } from "./bot/commands/basic.js";
-import { registerGroup } from "./bot/commands/register.js";
+import { registerGroup, setGroupLink } from "./bot/commands/register.js";
 import { approveGroup, rejectGroup, listPendingGroups } from "./bot/commands/admin-groups.js";
 import { requirePrivateBotAdmin } from "./bot/middleware/admin.js";
 
@@ -12,6 +12,7 @@ const bot = new Bot(env.BOT_TOKEN);
 bot.command("start", start);
 bot.command("help", help);
 bot.command("register", registerGroup);
+bot.command("set_group_link", setGroupLink);
 bot.command("status", groupStatus);
 
 const adminOnly = requirePrivateBotAdmin();
