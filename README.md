@@ -16,6 +16,10 @@ A text-first Telegram social deduction game built around secret roles, competing
 - Match-specific power and private information never carry into another match. Persistent profile, XP, badges, achievements, cosmetics, and seasonal history may carry over.
 - No pay-to-win mechanics.
 
+## Role design
+
+The current Persian role catalogue and ability rules are documented in [docs/ROLE_CATALOG.fa.md](docs/ROLE_CATALOG.fa.md). It is a design reference; role abilities are not yet wired into the live game engine.
+
 ## Stack
 
 - Node.js 22+ / TypeScript
@@ -63,4 +67,4 @@ A group is not playable until approved. A public username or private invite link
 - Important state belongs in PostgreSQL. Do not rely on process memory as the source of truth.
 - Admin decisions and group registration changes are audited.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRODUCT_RULES.md](docs/PRODUCT_RULES.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PRODUCT_RULES.md](docs/PRODUCT_RULES.md), and [docs/ROLE_CATALOG.fa.md](docs/ROLE_CATALOG.fa.md).
