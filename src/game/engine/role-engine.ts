@@ -94,7 +94,7 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
   }
   if (victim.roleKey === "wolf_cub") s.events.push({type:"wolf_cub_revenge",detail:"next_night_two_kills"});
 }
-function end(s: RoleMatchState, faction: RoleMatchState["winnerFaction"], ids: number[]): void {
+function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", ids: number[]): void {
   if (s.finished) return;
   s.finished = true; s.phase = "finished"; s.winnerFaction = faction; s.winnerIds = ids;
   s.events.push({type:"match_finished",detail:String(faction)});
