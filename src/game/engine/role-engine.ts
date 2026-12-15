@@ -31,7 +31,7 @@ export interface RoleMatchState {
   usedAbilities: string[];
   events: RoleEvent[];
   winnerIds: number[];
-  winnerFaction?: FactionKey | "lovers";
+  winnerFaction?: FactionKey | "lovers" | "hypocrite";
   finished: boolean;
 }
 export interface RoleEvent {
