@@ -10,7 +10,7 @@ export type RoleKey =
   | "serial_killer" | "cult_leader" | "cultist" | "hypocrite" | "arsonist";
 
 export type GamePhase = "setup" | "day" | "voting" | "night" | "finished";
-export interface RolePlayer extends MatchPlayer {
+export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> {
   roleKey: RoleKey;
   factionKey: FactionKey;
   loverId?: number;
