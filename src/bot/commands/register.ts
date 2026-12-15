@@ -77,8 +77,8 @@ export async function setGroupLink(ctx: Context): Promise<void> {
     await ctx.reply("فرمت درست: /set_group_link شناسه https://t.me/+INVITE_CODE");
     return;
   }
-  const requestId = Number(match[1]);
-  const link = match[2];
+  const requestId = Number(match[1] ?? "");
+  const link = match[2] ?? "";
   const rows = await sql`
     SELECT id, chat_id, requested_by, status FROM registered_groups
     WHERE id = ${requestId} LIMIT 1
