@@ -2,6 +2,10 @@ import type { Context } from "grammy";
 import { sql } from "../../infra/db/client.js";
 
 export async function start(ctx: Context): Promise<void> {
+  if (ctx.chat?.type !== "private") {
+    await ctx.reply("برای فعال‌سازی پروفایل و دریافت نقش‌ها و رأی‌های محرمانه، ابتدا روی لینک خصوصی ربات بزن و دستور /start را در پی‌وی اجرا کن.");
+    return;
+  }
   if (ctx.from) {
     const name = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ");
     await sql`
