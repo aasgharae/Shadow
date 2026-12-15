@@ -1,0 +1,229 @@
+import type { MatchPlayer } from "../domain/types.js";
+
+export type FactionKey = "village" | "wolves" | "cult" | "serial_killer" | "hypocrite" | "arsonist";
+export type RoleKey =
+  | "gunslinger" | "blacksmith" | "goddess_of_love" | "troublemaker" | "villager"
+  | "cursed" | "drunk" | "guardian_angel" | "traitor_villager" | "sleepwalker"
+  | "pacifist" | "prostitute" | "seer" | "detective" | "hunter" | "mayor"
+  | "prince" | "wild_child" | "gravedigger"
+  | "alpha_wolf" | "x_wolf" | "witch" | "werewolf" | "wolf_cub"
+  | "serial_killer" | "cult_leader" | "cultist" | "hypocrite" | "arsonist";
+
+export type GamePhase = "setup" | "day" | "voting" | "night" | "finished";
+export interface RolePlayer extends MatchPlayer {
+  roleKey: RoleKey;
+  factionKey: FactionKey;
+  loverId?: number;
+  modelId?: number;
+  revealed?: boolean;
+  bullets?: number;
+  princeSaved?: boolean;
+  oilOnHome?: boolean;
+  pendingWolfJoin?: boolean;
+  jailedUntilNight?: number;
+}
+export interface RoleMatchState {
+  id: string;
+  phase: GamePhase;
+  day: number;
+  night: number;
+  players: RolePlayer[];
+  usedAbilities: string[];
+  events: RoleEvent[];
+  winnerIds: number[];
+  winnerFaction?: FactionKey | "lovers";
+  finished: boolean;
+}
+export interface RoleEvent {
+  type: string;
+  actorId?: number;
+  targetId?: number;
+  detail?: string;
+}
+export type RoleAction =
+  | { kind: "shoot"; actorId: number; targetId: number }
+  | { kind: "blacksmith"; actorId: number }
+  | { kind: "choose_lovers"; actorId: number; firstId: number; secondId: number }
+  | { kind: "sleep"; actorId: number }
+  | { kind: "protect"; actorId: number; targetId: number }
+  | { kind: "visit"; actorId: number; targetId: number }
+  | { kind: "inspect"; actorId: number; targetId: number }
+  | { kind: "hunt"; actorId: number; targetId: number }
+  | { kind: "ignite"; actorId: number }
+  | { kind: "oil"; actorId: number; targetId: number }
+  | { kind: "wolf_attack"; actorId: number; targetId: number }
+  | { kind: "cult_invite"; actorId: number; targetId: number }
+  | { kind: "select_model"; actorId: number; targetId: number }
+  | { kind: "declare_mayor"; actorId: number }
+  | { kind: "declare_troublemaker"; actorId: number }
+  | { kind: "pacify"; actorId: number }
+  | { kind: "vote"; actorId: number; targetId: number };
+
+export const ROLE_DEFINITIONS: Readonly<Record<RoleKey, { faction: FactionKey; name: string }>> = {
+  gunslinger:{faction:"village",name:"تفنگدار"}, blacksmith:{faction:"village",name:"آهنگر"},
+  goddess_of_love:{faction:"village",name:"الهه عشق"}, troublemaker:{faction:"village",name:"دردسرساز"},
+  villager:{faction:"village",name:"روستایی"}, cursed:{faction:"village",name:"نفرین‌شده"},
+  drunk:{faction:"village",name:"مست"}, guardian_angel:{faction:"village",name:"فرشته نگهبان"},
+  traitor_villager:{faction:"village",name:"خائن روستا"}, sleepwalker:{faction:"village",name:"خواب‌گذار"},
+  pacifist:{faction:"village",name:"صلح‌گرا"}, prostitute:{faction:"village",name:"فاحشه"},
+  seer:{faction:"village",name:"پیشگو"}, detective:{faction:"village",name:"کارآگاه"},
+  hunter:{faction:"village",name:"شکارچی"}, mayor:{faction:"village",name:"کدخدا"},
+  prince:{faction:"village",name:"شاهزاده"}, wild_child:{faction:"village",name:"بچه وحشی"},
+  gravedigger:{faction:"village",name:"گورکن"}, alpha_wolf:{faction:"wolves",name:"گرگ آلفا"},
+  x_wolf:{faction:"wolves",name:"گرگ ایکس"}, witch:{faction:"wolves",name:"جادوگر"},
+  werewolf:{faction:"wolves",name:"گرگ معمولی"}, wolf_cub:{faction:"wolves",name:"توله گرگ"},
+  serial_killer:{faction:"serial_killer",name:"قاتل زنجیره‌ای"},
+  cult_leader:{faction:"cult",name:"رئیس فرقه"}, cultist:{faction:"cult",name:"فرقه‌گرا"},
+  hypocrite:{faction:"hypocrite",name:"منافق"}, arsonist:{faction:"arsonist",name:"آتش‌زن"}
+};
+
+const alive = (p: RolePlayer) => p.state === "alive";
+const once = (s: RoleMatchState, key: string) => s.usedAbilities.includes(key);
+const mark = (s: RoleMatchState, key: string) => { s.usedAbilities.push(key); };
+const player = (s: RoleMatchState, id: number) => s.players.find(p => p.telegramId === id);
+const living = (s: RoleMatchState) => s.players.filter(alive);
+const isWolf = (p: RolePlayer) => p.factionKey === "wolves" && p.roleKey !== "witch";
+
+function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
+  if (!alive(victim)) return;
+  victim.state = "dead";
+  s.events.push({type:"death",targetId:victim.telegramId,detail:cause});
+  if (victim.loverId !== undefined) {
+    const lover = player(s, victim.loverId);
+    if (lover && alive(lover)) kill(s, lover, "lover_grief");
+  }
+  if (victim.roleKey === "wolf_cub") s.events.push({type:"wolf_cub_revenge",detail:"next_night_two_kills"});
+}
+function end(s: RoleMatchState, faction: RoleMatchState["winnerFaction"], ids: number[]): void {
+  if (s.finished) return;
+  s.finished = true; s.phase = "finished"; s.winnerFaction = faction; s.winnerIds = ids;
+  s.events.push({type:"match_finished",detail:String(faction)});
+}
+function checkLastStanding(s: RoleMatchState): void {
+  const alivePlayers = living(s);
+  if (alivePlayers.length === 1) {
+    const last = alivePlayers[0]!;
+    if (last.loverId !== undefined) {
+      const lover = player(s,last.loverId);
+      if (lover && lover.state === "dead") end(s,"lovers",[last.telegramId,lover.telegramId]);
+      else end(s,last.factionKey,[last.telegramId]);
+    } else end(s,last.factionKey,[last.telegramId]);
+  }
+}
+function resolveVillageConversion(s: RoleMatchState): void {
+  const wolvesAlive = living(s).some(p => p.factionKey === "wolves");
+  if (!wolvesAlive) for (const p of living(s)) if (p.roleKey === "traitor_villager") {
+    p.roleKey = "werewolf"; p.factionKey = "wolves";
+    s.events.push({type:"faction_changed",targetId:p.telegramId,detail:"traitor_to_wolf"});
+  }
+}
+export function createRoleMatch(id: string, players: RolePlayer[]): RoleMatchState {
+  if (players.length > 45) throw new Error("A match cannot exceed 45 players");
+  if (new Set(players.map(p=>p.telegramId)).size !== players.length) throw new Error("Duplicate player");
+  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0})),usedAbilities:[],events:[],winnerIds:[],finished:false};
+}
+export function startRoleMatch(s: RoleMatchState): RoleMatchState {
+  if (s.phase !== "setup") throw new Error("Match already started");
+  s.phase="day"; s.day=1;
+  return s;
+}
+export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchState {
+  if (s.finished) throw new Error("Match is finished");
+  const actor=player(s,a.actorId);
+  if (!actor || !alive(actor)) throw new Error("Only living players may act");
+  const targetId = "targetId" in a ? a.targetId : undefined;
+  const target = targetId === undefined ? undefined : player(s,targetId);
+  if (targetId !== undefined && (!target || !alive(target) || target.telegramId===actor.telegramId)) throw new Error("Invalid target");
+  const useKey=(ability:string)=>`${s.id}:${actor.telegramId}:${ability}`;
+  switch(a.kind) {
+    case "shoot":
+      if(s.phase!=="day"||actor.roleKey!=="gunslinger"||actor.bullets!<=0||once(s,useKey("shoot:"+s.day))) throw new Error("Shooting unavailable");
+      actor.bullets!--; mark(s,useKey("shoot:"+s.day)); actor.revealed=true;
+      kill(s,target!,"gunslinger"); s.events.push({type:"gunslinger_revealed",actorId:actor.telegramId}); break;
+    case "blacksmith":
+      if(s.phase!=="day"||actor.roleKey!=="blacksmith"||once(s,useKey("blacksmith"))) throw new Error("Blacksmith unavailable");
+      mark(s,useKey("blacksmith")); s.events.push({type:"wolves_silenced",detail:"next_night_all_wolf_abilities"}); break;
+    case "choose_lovers":
+      if(actor.roleKey!=="goddess_of_love"||s.phase!=="setup"||a.firstId===a.secondId||once(s,useKey("lovers"))) throw new Error("Lover selection unavailable");
+      { const x=player(s,a.firstId),y=player(s,a.secondId); if(!x||!y||!alive(x)||!alive(y)) throw new Error("Invalid lovers"); x.loverId=y.telegramId; y.loverId=x.telegramId; mark(s,useKey("lovers")); } break;
+    case "sleep":
+      if(s.phase!=="night"||actor.roleKey!=="sleepwalker"||once(s,useKey("sleep"))) throw new Error("Sleep ability unavailable");
+      mark(s,useKey("sleep")); s.events.push({type:"global_sleep",detail:"cancel_all_night_actions"}); break;
+    case "protect":
+      if(s.phase!=="night"||actor.roleKey!=="guardian_angel") throw new Error("Protection unavailable");
+      s.events.push({type:"protection",actorId:actor.telegramId,targetId:a.targetId}); break;
+    case "oil":
+      if(s.phase!=="night"||actor.roleKey!=="arsonist") throw new Error("Oil action unavailable");
+      target!.oilOnHome=true; s.events.push({type:"oiled_home",actorId:actor.telegramId,targetId:a.targetId}); break;
+    case "ignite":
+      if(s.phase!=="night"||actor.roleKey!=="arsonist") throw new Error("Ignition unavailable");
+      { const oiled=s.players.filter(p=>p.oilOnHome&&alive(p)); for(const p of oiled) kill(s,p,"arson"); for(const p of s.players) p.oilOnHome=false; s.events.push({type:"fire_resolved",actorId:actor.telegramId,detail:String(oiled.length)}); } break;
+    case "wolf_attack":
+      if(s.phase!=="night"||!isWolf(actor)) throw new Error("Wolf attack unavailable");
+      if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
+      else if(target!.roleKey==="drunk"){s.events.push({type:"wolves_poisoned",detail:"pack_attack_blocked_next_night"});}
+      else if(target!.roleKey==="serial_killer"){
+        const wolves=living(s).filter(isWolf).sort((x,y)=>["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(x.roleKey)-["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(y.roleKey));
+        if(Math.random()<0.1) kill(s,target!,"wolf_attack"); else if(wolves[0]) kill(s,wolves[0],"serial_killer_defense");
+      } else kill(s,target!,"wolf_attack");
+      break;
+    case "inspect":
+      if(!["seer","detective","witch"].includes(actor.roleKey)) throw new Error("Investigation unavailable");
+      s.events.push({type:"inspection",actorId:actor.telegramId,targetId:a.targetId,detail:target!.roleKey==="x_wolf"&&actor.roleKey==="seer"?"villager":target!.roleKey}); break;
+    case "visit":
+      if(actor.roleKey!=="prostitute"&&actor.roleKey!=="gravedigger") throw new Error("Visit unavailable");
+      s.events.push({type:"visit",actorId:actor.telegramId,targetId:a.targetId}); break;
+    case "hunt":
+      if(actor.roleKey!=="hunter"||s.phase!=="night") throw new Error("Hunt unavailable");
+      if(target!.roleKey==="serial_killer") kill(s,actor,"hunter_visited_serial_killer");
+      else s.events.push({type:"cult_check",actorId:actor.telegramId,targetId:a.targetId,detail:target!.factionKey==="cult"?"cult":"unknown"});
+      break;
+    case "select_model":
+      if(actor.roleKey!=="wild_child"||s.phase!=="setup"||once(s,useKey("model"))) throw new Error("Model selection unavailable");
+      if(!target) throw new Error("Invalid model"); actor.modelId=target.telegramId; mark(s,useKey("model")); break;
+    case "declare_mayor":
+      if(actor.roleKey!=="mayor"||s.phase!=="day") throw new Error("Mayor declaration unavailable");
+      actor.revealed=true; s.events.push({type:"mayor_declared",actorId:actor.telegramId}); break;
+    case "declare_troublemaker":
+      if(actor.roleKey!=="troublemaker"||s.phase!=="day"||once(s,useKey("troublemaker"))) throw new Error("Troublemaker unavailable");
+      mark(s,useKey("troublemaker")); s.events.push({type:"troublemaker_activated",actorId:actor.telegramId,detail:"two_day_votes"}); break;
+    case "pacify":
+      if(actor.roleKey!=="pacifist"||s.phase!=="day") throw new Error("Pacifist unavailable");
+      s.events.push({type:"execution_cancelled",actorId:actor.telegramId}); break;
+    case "cult_invite":
+      if(actor.factionKey!=="cult"||s.phase!=="night") throw new Error("Cult invitation unavailable");
+      if(["werewolf","alpha_wolf","x_wolf","serial_killer","hunter"].includes(target!.roleKey)) {
+        const cultist=living(s).filter(p=>p.factionKey==="cult").sort((x,y)=>x.roleKey==="cult_leader"?1:-1)[0];
+        if(cultist) kill(s,cultist,"cult_invitation_backlash");
+      } else { target!.factionKey="cult"; target!.roleKey="cultist"; }
+      break;
+    case "vote":
+      if(s.phase!=="voting") throw new Error("Voting is closed");
+      s.events.push({type:"vote",actorId:actor.telegramId,targetId:a.targetId,detail:actor.roleKey==="mayor"&&actor.revealed?"2":"1"}); break;
+  }
+  return s;
+}
+export function beginNight(s: RoleMatchState): RoleMatchState { if(s.finished||s.phase!=="day") throw new Error("Cannot begin night"); s.phase="night"; s.night++; return s; }
+export function resolveNight(s: RoleMatchState): RoleMatchState {
+  if(s.phase!=="night") throw new Error("Not night phase");
+  const events=s.events.filter(e=>e.type==="global_sleep"||e.type==="wolves_silenced"||e.type==="cursed_marked");
+  if(events.some(e=>e.type==="global_sleep")) s.events.push({type:"night_actions_cancelled"});
+  else {
+    for(const p of s.players) if(p.pendingWolfJoin&&alive(p)){p.pendingWolfJoin=false;p.factionKey="wolves";p.roleKey="werewolf";s.events.push({type:"faction_changed",targetId:p.telegramId,detail:"cursed_to_wolf"});}
+  }
+  s.events=s.events.filter(e=>e.type!=="global_sleep"&&e.type!=="wolves_silenced"&&e.type!=="cursed_marked");
+  resolveVillageConversion(s); checkLastStanding(s);
+  if(!s.finished){s.phase="day";s.day++;}
+  return s;
+}
+export function resolveExecution(s: RoleMatchState, targetId: number): RoleMatchState {
+  if(s.phase!=="voting") throw new Error("Not voting phase");
+  const target=player(s,targetId); if(!target||!alive(target)) throw new Error("Invalid execution target");
+  if(target.roleKey==="hypocrite"){
+    const ids=[target.telegramId]; if(target.loverId!==undefined) ids.push(target.loverId);
+    end(s,ids.length>1?"lovers":"hypocrite",ids); return s;
+  }
+  if(target.roleKey==="prince"&&!target.princeSaved){target.princeSaved=true;s.events.push({type:"prince_saved",targetId});}
+  else kill(s,target,"execution");
+  checkLastStanding(s); return s;
+}
