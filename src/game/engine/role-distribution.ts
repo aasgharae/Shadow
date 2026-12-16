@@ -49,7 +49,8 @@ export function buildRoleDistribution(playerCount: number, options: Distribution
   roster.push(slot("sheriff"));
   if(playerCount>=13) { roster.push(slot("hunter"),slot("cult_leader"),slot("cultist"),slot("cultist")); }
   if(playerCount>=20) roster.push(slot("legendary_killer"),slot("shadow_rider"));
-  if(playerCount>=30) roster.push(slot("king_of_fire"),slot("ice_queen"));
+  if(playerCount>=25) roster.push(slot("king_of_fire"));
+  if(playerCount>=30) roster.push(slot("ice_queen"));
   if(playerCount>=35) roster.push(slot("original_vampire"),slot("vampire"));
 
   const optional=shuffle(VILLAGE_POOL.filter(r=>r!=="hunter" && r!=="villager"),random);
