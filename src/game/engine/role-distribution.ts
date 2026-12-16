@@ -39,10 +39,11 @@ export function buildRoleDistribution(playerCount: number, options: Distribution
   const wolves: RoleKey[]=[];
   if(playerCount>=10) wolves.push("alpha_wolf");
   wolves.push("werewolf");
-  if(playerCount>=16) wolves.push("wolf_cub");
-  if(playerCount>=22) wolves.push("x_wolf");
-  if(playerCount>=30) wolves.push("witch");
-  while(wolves.length<wolfCount) wolves.push("werewolf");
+  const optionalWolfRoles=shuffle(
+    ["wolf_cub","x_wolf","witch",...(playerCount>=10?["queen_of_forest" as RoleKey]:[])] as RoleKey[],
+    random
+  );
+  while(wolves.length<wolfCount) wolves.push(optionalWolfRoles.shift() ?? "werewolf");
   for(const role of wolves.slice(0,wolfCount)) roster.push(slot(role));
 
   roster.push(slot("sheriff"));
