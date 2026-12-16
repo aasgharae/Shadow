@@ -45,6 +45,8 @@ export interface RoleMatchState {
   finished: boolean;
   wolfCubRevengeNight?: number;
   queenCurseNight?: number;
+  wolfAttackTargets?: number[];
+  wolvesPoisonedUntilNight?: number;
 }
 export interface RoleEvent {
   type: string;
@@ -119,7 +121,6 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
   if (victim.roleKey === "legendary_killer") { const heir=living(s).find(p=>p.roleKey==="shadow_rider"); if(heir){heir.roleKey="legendary_killer";heir.factionKey="vampire_slayers";s.events.push({type:"shadow_rider_inherited_killer",targetId:heir.telegramId,detail:"all_legendary_killer_abilities"});} }
   if (victim.roleKey === "sheriff") { const original=living(s).find(p=>p.roleKey==="original_vampire"); if(original){original.jailed=false;s.events.push({type:"original_vampire_released",targetId:original.telegramId});} }
   if (victim.roleKey === "original_vampire") { const heir=living(s).find(p=>p.roleKey==="vampire"); if(heir){heir.conversionChance=0.2;s.events.push({type:"vampire_inherited_conversion",targetId:heir.telegramId,detail:"20_percent"});} }
-  if (victim.roleKey === "queen_of_forest") s.events.push({type:"queen_forest_curse",detail:"first_night_after_death_all_visitors_die"});
 }
 function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", ids: number[]): void {
   if (s.finished) return;
@@ -148,7 +149,7 @@ function resolveVillageConversion(s: RoleMatchState): void {
 export function createRoleMatch(id: string, players: RolePlayer[]): RoleMatchState {
   if (players.length > 45) throw new Error("A match cannot exceed 45 players");
   if (new Set(players.map(p=>p.telegramId)).size !== players.length) throw new Error("Duplicate player");
-  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire",conversionChance:p.roleKey==="original_vampire"?0.4:p.conversionChance})),usedAbilities:[],events:[],winnerIds:[],finished:false};
+  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire",conversionChance:p.roleKey==="original_vampire"?0.4:p.conversionChance})),usedAbilities:[],events:[],winnerIds:[],finished:false,wolfAttackTargets:[]};
 }
 export function startRoleMatch(s: RoleMatchState): RoleMatchState {
   if (s.phase !== "setup") throw new Error("Match already started");
@@ -165,6 +166,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
   if (targetId !== undefined && (!target || !alive(target) || target.telegramId===actor.telegramId)) throw new Error("Invalid target");
   const useKey=(ability:string)=>`${s.id}:${actor.telegramId}:${ability}`;
   if (s.phase === "night" && actor.frozenUntilNight !== undefined && actor.frozenUntilNight >= s.night) throw new Error("Player is frozen this night");
+  if(s.phase==="night" && s.events.some(e=>e.type==="global_sleep") && a.kind!=="sleep") throw new Error("All night actions are cancelled by Sleepwalker");
   switch(a.kind) {
     case "shoot":
       if(s.phase!=="day"||actor.roleKey!=="gunslinger"||actor.bullets!<=0||once(s,useKey("shoot:"+s.day))) throw new Error("Shooting unavailable");
@@ -214,8 +216,10 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       { const oiled=s.players.filter(p=>p.oilOnHome&&alive(p)); for(const p of oiled) kill(s,p,"arson"); for(const p of s.players) p.oilOnHome=false; s.events.push({type:"fire_resolved",actorId:actor.telegramId,detail:String(oiled.length)}); } break;
     case "wolf_attack":
       if(s.phase!=="night"||!isWolf(actor)) throw new Error("Wolf attack unavailable");
+      if(s.events.some(e=>e.type==="wolves_silenced") || (s.wolvesPoisonedUntilNight!==undefined && s.night<=s.wolvesPoisonedUntilNight)) throw new Error("Wolf abilities are disabled this night");
+      {const targets=s.wolfAttackTargets??[];const limit=s.wolfCubRevengeNight===s.night?2:1;if(targets.includes(a.targetId)||targets.length>=limit)throw new Error("Wolf pack has used its attack limit");targets.push(a.targetId);s.wolfAttackTargets=targets;}
       if(target!.roleKey==="shadow_rider" && target!.soulExchangeTargetId!==undefined) {
-        const redirected=player(s,target!.soulExchangeTargetId); target!.soulExchangeTargetId=undefined;
+        const redirected=player(s,target!.soulExchangeTargetId); delete target!.soulExchangeTargetId;
         if(redirected&&alive(redirected)) kill(s,redirected,"shadow_rider_soul_exchange"); else kill(s,target!,"wolf_attack");
       }
       else if(target!.roleKey!=="original_vampire" && (actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && Math.random()<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
@@ -225,8 +229,8 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       else if(target!.roleKey==="original_vampire") { const alpha=living(s).find(p=>p.roleKey==="alpha_wolf"); for(const wolf of living(s).filter(p=>p.factionKey==="wolves"&&p.roleKey!=="alpha_wolf")) kill(s,wolf,"original_vampire_defense"); if(alpha&&Math.random()<0.2) kill(s,alpha,"original_vampire_defense"); else kill(s,target!,"wolf_attack"); }
       else if(target!.roleKey==="vampire"){kill(s,target!,"wolf_attack");}
       else if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
-      else if(target!.roleKey==="drunk"){s.events.push({type:"wolves_poisoned",detail:"pack_attack_blocked_next_night"});}
-      else if(target!.roleKey==="serial_killer"){
+      else if(target!.roleKey==="drunk"){s.wolvesPoisonedUntilNight=s.night+1;s.events.push({type:"wolves_poisoned",detail:"pack_attack_blocked_next_night"});}
+      else if(["serial_killer","legendary_killer","shadow_rider"].includes(target!.roleKey)){
         const wolves=living(s).filter(isWolf).sort((x,y)=>["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(x.roleKey)-["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(y.roleKey));
         if(Math.random()<0.1) kill(s,target!,"wolf_attack"); else if(wolves[0]) kill(s,wolves[0],"serial_killer_defense");
       } else kill(s,target!,"wolf_attack");
@@ -235,7 +239,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(!["seer","detective","witch"].includes(actor.roleKey)) throw new Error("Investigation unavailable");
       s.events.push({type:"inspection",actorId:actor.telegramId,targetId:a.targetId,detail:target!.roleKey==="x_wolf"&&actor.roleKey==="seer"?"villager":target!.roleKey}); break;
     case "visit":
-      if(actor.roleKey!=="prostitute"&&actor.roleKey!=="gravedigger") throw new Error("Visit unavailable");
+      if(actor.roleKey!=="prostitute"&&actor.roleKey!=="gravedigger"&&actor.roleKey!=="vampire") throw new Error("Visit unavailable");
       s.events.push({type:"visit",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "hunt":
       if(actor.roleKey!=="hunter"||s.phase!=="night") throw new Error("Hunt unavailable");
@@ -268,7 +272,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
   }
   return s;
 }
-export function beginNight(s: RoleMatchState): RoleMatchState { if(s.finished||s.phase!=="day") throw new Error("Cannot begin night"); s.phase="night"; s.night++; return s; }
+export function beginNight(s: RoleMatchState): RoleMatchState { if(s.finished||s.phase!=="day") throw new Error("Cannot begin night"); s.phase="night"; s.night++; s.wolfAttackTargets=[]; return s; }
 export function resolveNight(s: RoleMatchState): RoleMatchState {
   if(s.phase!=="night") throw new Error("Not night phase");
   const events=s.events.filter(e=>e.type==="global_sleep"||e.type==="wolves_silenced"||e.type==="cursed_marked");
@@ -277,6 +281,7 @@ export function resolveNight(s: RoleMatchState): RoleMatchState {
     for(const p of s.players) if(p.pendingWolfJoin&&alive(p)){p.pendingWolfJoin=false;p.factionKey="wolves";p.roleKey="werewolf";s.events.push({type:"faction_changed",targetId:p.telegramId,detail:"cursed_to_wolf"});}
   }
   s.events=s.events.filter(e=>e.type!=="global_sleep"&&e.type!=="wolves_silenced"&&e.type!=="cursed_marked");
+  if(s.wolfCubRevengeNight!==undefined && s.night>=s.wolfCubRevengeNight) s.wolfCubRevengeNight=undefined;
   resolveVillageConversion(s); checkLastStanding(s);
   if(!s.finished){s.phase="day";s.day++;}
   return s;
