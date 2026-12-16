@@ -48,6 +48,9 @@ export interface RoleMatchState {
   randomSeed: number;
   wolfAttackTargets?: number[];
   wolvesPoisonedUntilNight?: number;
+  protectedTargetId?: number;
+  pacifistCancelledDay?: number;
+  nightEventStart?: number;
 }
 export interface RoleEvent {
   type: string;
@@ -112,6 +115,7 @@ const isWolf = (p: RolePlayer) => p.factionKey === "wolves" && p.roleKey !== "wi
 
 function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
   if (!alive(victim)) return;
+  if((cause==="wolf_attack"||cause==="legendary_killer"||cause==="serial_killer") && s.protectedTargetId===victim.telegramId){s.events.push({type:"attack_blocked_by_guardian",targetId:victim.telegramId,detail:cause});return;}
   victim.state = "dead";
   s.events.push({type:"death",targetId:victim.telegramId,detail:cause});
   if (victim.loverId !== undefined) {
@@ -123,6 +127,8 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
   if (victim.roleKey === "legendary_killer") { const heir=living(s).find(p=>p.roleKey==="shadow_rider"); if(heir){heir.roleKey="legendary_killer";heir.factionKey="vampire_slayers";s.events.push({type:"shadow_rider_inherited_killer",targetId:heir.telegramId,detail:"all_legendary_killer_abilities"});} }
   if (victim.roleKey === "sheriff") { const original=living(s).find(p=>p.roleKey==="original_vampire"); if(original){original.jailed=false;s.events.push({type:"original_vampire_released",targetId:original.telegramId});} }
   if (victim.roleKey === "original_vampire") { const heir=living(s).find(p=>p.roleKey==="vampire"); if(heir){heir.conversionChance=0.2;s.events.push({type:"vampire_inherited_conversion",targetId:heir.telegramId,detail:"20_percent"});} }
+  for(const child of living(s).filter(p=>p.roleKey==="wild_child"&&p.modelId===victim.telegramId)){child.roleKey="werewolf";child.factionKey="wolves";s.events.push({type:"wild_child_became_wolf",targetId:child.telegramId});}
+  if(victim.factionKey==="wolves") resolveVillageConversion(s);
 }
 function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", ids: number[]): void {
   if (s.finished) return;
@@ -207,7 +213,8 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       {const victims=living(s).filter(p=>p.roleKey==="vampire");const victim=victims[Math.floor(random(s)*victims.length)];if(victim)kill(s,victim,"vampires_attacked_killer");} break;
     case "protect":
       if(s.phase!=="night"||actor.roleKey!=="guardian_angel") throw new Error("Protection unavailable");
-      s.events.push({type:"protection",actorId:actor.telegramId,targetId:a.targetId}); break;
+      if(target!.factionKey==="wolves" && random(s)<0.5){kill(s,actor,"guardian_protected_wolf");s.events.push({type:"guardian_died_visiting_wolf",actorId:actor.telegramId,targetId:a.targetId});}
+      else {s.protectedTargetId=target!.telegramId;if(target!.oilOnHome){target!.oilOnHome=false;s.events.push({type:"oil_cleared",actorId:actor.telegramId,targetId:a.targetId});}s.events.push({type:"protection",actorId:actor.telegramId,targetId:a.targetId});} break;
     case "convert":
       if(s.phase!=="night"||!["original_vampire","vampire"].includes(actor.roleKey)||actor.jailed) throw new Error("Vampire conversion unavailable");
       if(target!.factionKey==="vampires") throw new Error("Target is already a vampire");
@@ -242,7 +249,10 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       break;
     case "inspect":
       if(!["seer","detective","witch"].includes(actor.roleKey)) throw new Error("Investigation unavailable");
-      s.events.push({type:"inspection",actorId:actor.telegramId,targetId:a.targetId,detail:target!.roleKey==="x_wolf"&&actor.roleKey==="seer"?"villager":target!.roleKey}); break;
+      if(actor.roleKey==="seer"&&s.phase!=="night") throw new Error("Seer investigates at night");
+      if(actor.roleKey==="detective"&&s.phase!=="day") throw new Error("Detective investigates during the day");
+      s.events.push({type:"inspection",actorId:actor.telegramId,targetId:a.targetId,detail:target!.roleKey==="x_wolf"&&actor.roleKey==="seer"?"villager":target!.roleKey});
+      if(actor.roleKey==="detective"&&random(s)<0.4)s.events.push({type:"detective_exposed_to_wolves",actorId:actor.telegramId}); break;
     case "visit":
       if(actor.roleKey==="prostitute") { if(s.phase!=="day") throw new Error("Prostitute visits during the day"); if(target!.factionKey==="wolves"||target!.roleKey==="legendary_killer"||target!.roleKey==="shadow_rider"||target!.roleKey==="serial_killer") kill(s,actor,"prostitute_visited_killer"); else s.events.push({type:"visit",actorId:actor.telegramId,targetId:a.targetId}); }
       else if(actor.roleKey==="gravedigger" && s.phase==="night") s.events.push({type:"gravedigger_visit",actorId:actor.telegramId,targetId:a.targetId});
@@ -263,7 +273,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       mark(s,useKey("troublemaker")); s.events.push({type:"troublemaker_activated",actorId:actor.telegramId,detail:"two_day_votes"}); break;
     case "pacify":
       if(actor.roleKey!=="pacifist"||s.phase!=="day") throw new Error("Pacifist unavailable");
-      s.events.push({type:"execution_cancelled",actorId:actor.telegramId}); break;
+      s.pacifistCancelledDay=s.day;s.events.push({type:"execution_cancelled",actorId:actor.telegramId}); break;
     case "cult_invite":
       if(actor.factionKey!=="cult"||actor.roleKey!=="cult_leader"||s.phase!=="night"||!living(s).some(p=>p.roleKey==="cult_leader")) throw new Error("Cult invitation unavailable");
       if(target!.roleKey==="original_vampire") { if(random(s)<0.5) kill(s,actor,"cult_invitation_to_original_vampire"); else { actor.roleKey="vampire"; actor.factionKey="vampires"; s.events.push({type:"cultist_became_vampire",targetId:actor.telegramId}); } }
@@ -276,9 +286,10 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(s.phase!=="voting") throw new Error("Voting is closed");
       s.events.push({type:"vote",actorId:actor.telegramId,targetId:a.targetId,detail:actor.roleKey==="mayor"&&actor.revealed?"2":"1"}); break;
   }
+  if(s.phase==="night") s.events.push({type:"night_action",actorId:actor.telegramId,detail:a.kind});
   return s;
 }
-export function beginNight(s: RoleMatchState): RoleMatchState { if(s.finished||s.phase!=="day") throw new Error("Cannot begin night"); s.phase="night"; s.night++; s.wolfAttackTargets=[]; return s; }
+export function beginNight(s: RoleMatchState): RoleMatchState { if(s.finished||s.phase!=="day") throw new Error("Cannot begin night"); s.phase="night"; s.night++; s.wolfAttackTargets=[]; delete s.protectedTargetId; s.nightEventStart=s.events.length; return s; }
 export function resolveNight(s: RoleMatchState): RoleMatchState {
   if(s.phase!=="night") throw new Error("Not night phase");
   const events=s.events.filter(e=>e.type==="global_sleep"||e.type==="wolves_silenced"||e.type==="cursed_marked");
@@ -295,6 +306,7 @@ export function resolveNight(s: RoleMatchState): RoleMatchState {
 export function resolveExecution(s: RoleMatchState, targetId: number, sheriffShotTargetId?: number): RoleMatchState {
   if(s.phase!=="voting") throw new Error("Not voting phase");
   const target=player(s,targetId); if(!target||!alive(target)) throw new Error("Invalid execution target");
+  if(s.pacifistCancelledDay===s.day){s.events.push({type:"execution_prevented_by_pacifist",targetId});return s;}
   if(target.roleKey==="hypocrite"){
     const ids=[target.telegramId]; if(target.loverId!==undefined) ids.push(target.loverId);
     end(s,ids.length>1?"lovers":"hypocrite",ids); return s;
