@@ -70,6 +70,41 @@ describe("SHADOWS role engine",()=>{
     resolveNight(s); beginNight(s);
     expect(()=>submitRoleAction(s,{kind:"wolf_attack",actorId:6,targetId:5})).not.toThrow();
   });
+
+  it("allows a regular cultist to recruit while the leader is alive",()=>{
+    const s=startRoleMatch(createRoleMatch("cult",[
+      p(1,"cult_leader","cult"),p(2,"cultist","cult"),p(3,"villager","village"),p(4,"villager","village")
+    ]));
+    beginNight(s);
+    submitRoleAction(s,{kind:"cult_invite",actorId:2,targetId:3});
+    expect(s.players[2]?.roleKey).toBe("cultist");
+    expect(s.players[2]?.factionKey).toBe("cult");
+    expect(s.events.some(e=>e.type==="cult_member_recruited"&&e.targetId===3)).toBe(true);
+  });
+
+  it("lets the Hunter kill the newest cultist when the cult tries to recruit him",()=>{
+    const s=startRoleMatch(createRoleMatch("hunter-cult",[
+      p(1,"cult_leader","cult"),p(2,"cultist","cult"),p(3,"cultist","cult"),p(4,"hunter","village"),p(5,"villager","village")
+    ]));
+    s.players[1]!.cultJoinedAt=10;
+    s.players[2]!.cultJoinedAt=20;
+    beginNight(s);
+    submitRoleAction(s,{kind:"cult_invite",actorId:2,targetId:4});
+    expect(s.players[2]?.state).toBe("dead");
+    expect(s.players[1]?.state).toBe("alive");
+    expect(s.players[3]?.state).toBe("alive");
+  });
+
+  it("always kills the Sheriff when an ordinary Vampire attacks him",()=>{
+    const s=startRoleMatch(createRoleMatch("vampire-sheriff",[
+      p(1,"vampire","vampires"),p(2,"sheriff","village"),p(3,"vampire","vampires"),p(4,"villager","village"),p(5,"villager","village")
+    ],500));
+    beginNight(s);
+    submitRoleAction(s,{kind:"vampire_visit",actorId:1,targetId:2});
+    expect(s.players[1]?.state).toBe("dead");
+    expect(s.players[2]?.state).toBe("dead");
+  });
+
   it("applies the Forest Queen curse only on the first night after her death",()=>{
     const s=startRoleMatch(createRoleMatch("q",[p(1,"queen_of_forest","wolves"),p(2,"werewolf","wolves"),p(3,"villager","village"),p(4,"villager","village"),p(5,"werewolf","wolves")]));
     s.phase="voting"; resolveExecution(s,1);
