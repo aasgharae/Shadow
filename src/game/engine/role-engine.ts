@@ -190,15 +190,15 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
     case "killer_attack":
       if(s.phase!=="night"||!["legendary_killer","shadow_rider"].includes(actor.roleKey)) throw new Error("Killer attack unavailable");
       if(target!.roleKey==="shadow_rider" && target!.soulExchangeTargetId!==undefined){const redirected=player(s,target!.soulExchangeTargetId);target!.soulExchangeTargetId=undefined;if(redirected&&alive(redirected))kill(s,redirected,"soul_exchange");else kill(s,target!,"killer_attack");}
-      else if(target!.roleKey==="sheriff" && !target!.sheriffBulletUsed){kill(s,target!,"legendary_killer");target!.sheriffBulletUsed=true;if(Math.random()<0.5&&Math.random()<0.5)kill(s,actor,"sheriff_last_shot");}
+      else if(target!.roleKey==="sheriff" && !target!.sheriffBulletUsed){target!.sheriffBulletUsed=true;kill(s,target!,"legendary_killer");if(Math.random()<0.5&&Math.random()<0.5)kill(s,actor,"sheriff_last_shot");}
       else kill(s,target!,"legendary_killer"); break;
     case "vampire_visit":
       if(s.phase!=="night"||actor.roleKey!=="vampire") throw new Error("Vampire visit unavailable");
-      if(Math.random()<0.3) kill(s,target!,"vampire_attack"); else s.events.push({type:"vampire_blood_drank",actorId:actor.telegramId,targetId:a.targetId,detail:"target_forgets_events_of_this_night"});
+      if(Math.random()<0.3) { kill(s,target!,"vampire_attack"); if(target!.roleKey==="sheriff"){const victim=living(s).find(p=>p.roleKey==="vampire");if(victim)kill(s,victim,"sheriff_last_shot");} } else s.events.push({type:"vampire_blood_drank",actorId:actor.telegramId,targetId:a.targetId,detail:"target_forgets_events_of_this_night"});
       break;
     case "vampire_attack":
       if(s.phase!=="night"||actor.roleKey!=="vampire"||!["legendary_killer","shadow_rider"].includes(target!.roleKey)) throw new Error("Vampire attack unavailable");
-      {const victims=living(s).filter(p=>p.factionKey==="vampires");const victim=victims[Math.floor(Math.random()*victims.length)];if(victim)kill(s,victim,"vampires_attacked_killer");} break;
+      {const victims=living(s).filter(p=>p.roleKey==="vampire");const victim=victims[Math.floor(Math.random()*victims.length)];if(victim)kill(s,victim,"vampires_attacked_killer");} break;
     case "protect":
       if(s.phase!=="night"||actor.roleKey!=="guardian_angel") throw new Error("Protection unavailable");
       s.events.push({type:"protection",actorId:actor.telegramId,targetId:a.targetId}); break;
@@ -219,10 +219,10 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
         const redirected=player(s,target!.soulExchangeTargetId); target!.soulExchangeTargetId=undefined;
         if(redirected&&alive(redirected)) kill(s,redirected,"shadow_rider_soul_exchange"); else kill(s,target!,"wolf_attack");
       }
-      else if((actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && Math.random()<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
+      else if(target!.roleKey!=="original_vampire" && (actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && Math.random()<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
         target!.pendingWolfJoin=true; s.events.push({type:"wolf_conversion_pending",actorId:actor.telegramId,targetId:target!.telegramId,detail:"join_next_night"});
       }
-      else if(target!.roleKey==="sheriff") { kill(s,target!,"wolf_attack"); const pack=living(s).filter(p=>p.factionKey==="wolves"); const victim=pack[Math.floor(Math.random()*pack.length)]; if(victim) kill(s,victim,"sheriff_last_shot"); }
+      else if(target!.roleKey==="sheriff") { target!.sheriffBulletUsed=true; kill(s,target!,"wolf_attack"); const pack=living(s).filter(p=>p.factionKey==="wolves"); const victim=pack[Math.floor(Math.random()*pack.length)]; if(victim) kill(s,victim,"sheriff_last_shot"); }
       else if(target!.roleKey==="original_vampire") { const alpha=living(s).find(p=>p.roleKey==="alpha_wolf"); for(const wolf of living(s).filter(p=>p.factionKey==="wolves"&&p.roleKey!=="alpha_wolf")) kill(s,wolf,"original_vampire_defense"); if(alpha&&Math.random()<0.2) kill(s,alpha,"original_vampire_defense"); else kill(s,target!,"wolf_attack"); }
       else if(target!.roleKey==="vampire"){kill(s,target!,"wolf_attack");}
       else if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
