@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createRoleMatch, startRoleMatch, beginNight, submitRoleAction, resolveExecution, type RolePlayer } from "../src/game/engine/role-engine.js";
 
 const p=(id:number,role:RolePlayer["roleKey"],faction:RolePlayer["factionKey"]):RolePlayer=>({telegramId:id,state:"alive",roleKey:role,factionKey:faction});
