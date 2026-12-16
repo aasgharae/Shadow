@@ -40,6 +40,17 @@ describe("private voting engine", () => {
     expect(state.players.every(player => player.state === "alive")).toBe(true);
   });
 
+
+  it("saves the Prince from the first execution vote", () => {
+    const state = votingMatch([p(1, "prince", "village"), p(2, "villager", "village")]);
+    let session = openVote(state);
+    session = castVote(state, session, 2, 1);
+    const resolved = resolveVote(state, session);
+    expect(resolved.result.savedByPrince).toBe(1);
+    expect(resolved.result.executedPlayerId).toBeUndefined();
+    expect(state.players[0]?.state).toBe("alive");
+  });
+
   it("awards the Hypocrite victory when they are executed by vote", () => {
     const state = votingMatch([p(1, "hypocrite", "hypocrite"), p(2, "villager", "village")]);
     let session = openVote(state);
