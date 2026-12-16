@@ -292,6 +292,8 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
 export function beginNight(s: RoleMatchState): RoleMatchState { if(s.finished||s.phase!=="day") throw new Error("Cannot begin night"); s.phase="night"; s.night++; s.wolfAttackTargets=[]; delete s.protectedTargetId; s.nightEventStart=s.events.length; return s; }
 export function resolveNight(s: RoleMatchState): RoleMatchState {
   if(s.phase!=="night") throw new Error("Not night phase");
+  const nightEvents=s.events.slice(s.nightEventStart??0);
+  if(s.queenCurseNight===s.night){const visitors=[...new Set(nightEvents.filter(e=>e.type==="night_action"&&e.actorId!==undefined).map(e=>e.actorId!))];for(const id of visitors){const visitor=player(s,id);if(visitor&&alive(visitor))kill(s,visitor,"queen_forest_curse");}delete s.queenCurseNight;}
   const events=s.events.filter(e=>e.type==="global_sleep"||e.type==="wolves_silenced"||e.type==="cursed_marked");
   if(events.some(e=>e.type==="global_sleep")) s.events.push({type:"night_actions_cancelled"});
   else {
