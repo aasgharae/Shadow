@@ -167,6 +167,8 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
   const useKey=(ability:string)=>`${s.id}:${actor.telegramId}:${ability}`;
   if (s.phase === "night" && actor.frozenUntilNight !== undefined && actor.frozenUntilNight >= s.night) throw new Error("Player is frozen this night");
   if(s.phase==="night" && s.events.some(e=>e.type==="global_sleep") && a.kind!=="sleep") throw new Error("All night actions are cancelled by Sleepwalker");
+  if(s.phase==="night" && actor.factionKey==="wolves" && s.events.some(e=>e.type==="wolves_silenced")) throw new Error("Blacksmith has disabled the wolf team this night");
+  if(s.phase==="night" && actor.factionKey==="wolves" && s.wolvesPoisonedUntilNight!==undefined && s.night<=s.wolvesPoisonedUntilNight) throw new Error("The wolf team is poisoned this night");
   switch(a.kind) {
     case "shoot":
       if(s.phase!=="day"||actor.roleKey!=="gunslinger"||actor.bullets!<=0||once(s,useKey("shoot:"+s.day))) throw new Error("Shooting unavailable");
@@ -281,7 +283,7 @@ export function resolveNight(s: RoleMatchState): RoleMatchState {
     for(const p of s.players) if(p.pendingWolfJoin&&alive(p)){p.pendingWolfJoin=false;p.factionKey="wolves";p.roleKey="werewolf";s.events.push({type:"faction_changed",targetId:p.telegramId,detail:"cursed_to_wolf"});}
   }
   s.events=s.events.filter(e=>e.type!=="global_sleep"&&e.type!=="wolves_silenced"&&e.type!=="cursed_marked");
-  if(s.wolfCubRevengeNight!==undefined && s.night>=s.wolfCubRevengeNight) s.wolfCubRevengeNight=undefined;
+  if(s.wolfCubRevengeNight!==undefined && s.night>=s.wolfCubRevengeNight) delete s.wolfCubRevengeNight;
   resolveVillageConversion(s); checkLastStanding(s);
   if(!s.finished){s.phase="day";s.day++;}
   return s;
