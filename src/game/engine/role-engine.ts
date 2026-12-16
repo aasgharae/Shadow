@@ -129,6 +129,7 @@ function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", id
 }
 function checkLastStanding(s: RoleMatchState): void {
   const alivePlayers = living(s);
+  if (alivePlayers.length > 0 && alivePlayers.every(p=>p.factionKey==="fire_ice")) { end(s,"fire_ice",s.players.filter(p=>p.factionKey==="fire_ice").map(p=>p.telegramId)); return; }
   if (alivePlayers.length === 1) {
     const last = alivePlayers[0]!;
     if (last.loverId !== undefined) {
@@ -241,11 +242,12 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(!["seer","detective","witch"].includes(actor.roleKey)) throw new Error("Investigation unavailable");
       s.events.push({type:"inspection",actorId:actor.telegramId,targetId:a.targetId,detail:target!.roleKey==="x_wolf"&&actor.roleKey==="seer"?"villager":target!.roleKey}); break;
     case "visit":
-      if(actor.roleKey!=="prostitute"&&actor.roleKey!=="gravedigger"&&actor.roleKey!=="vampire") throw new Error("Visit unavailable");
-      s.events.push({type:"visit",actorId:actor.telegramId,targetId:a.targetId}); break;
+      if(actor.roleKey==="prostitute") { if(s.phase!=="day") throw new Error("Prostitute visits during the day"); if(target!.factionKey==="wolves"||target!.roleKey==="legendary_killer"||target!.roleKey==="shadow_rider"||target!.roleKey==="serial_killer") kill(s,actor,"prostitute_visited_killer"); else s.events.push({type:"visit",actorId:actor.telegramId,targetId:a.targetId}); }
+      else if(actor.roleKey==="gravedigger" && s.phase==="night") s.events.push({type:"gravedigger_visit",actorId:actor.telegramId,targetId:a.targetId});
+      else throw new Error("Visit unavailable"); break;
     case "hunt":
       if(actor.roleKey!=="hunter"||s.phase!=="night") throw new Error("Hunt unavailable");
-      if(target!.roleKey==="serial_killer") kill(s,actor,"hunter_visited_serial_killer");
+      if(["serial_killer","legendary_killer","shadow_rider"].includes(target!.roleKey)) kill(s,actor,"hunter_visited_serial_killer");
       else s.events.push({type:"cult_check",actorId:actor.telegramId,targetId:a.targetId,detail:target!.factionKey==="cult"?"cult":"unknown"});
       break;
     case "select_model":
