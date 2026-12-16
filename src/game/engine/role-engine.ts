@@ -115,6 +115,7 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
   }
   if (victim.roleKey === "wolf_cub") { s.wolfCubRevengeNight=s.night+1; s.events.push({type:"wolf_cub_revenge",detail:"next_night_two_kills"}); }
   if (victim.roleKey === "queen_of_forest") { s.queenCurseNight=s.night+1; s.events.push({type:"queen_forest_curse",detail:"first_night_after_death_all_visitors_die"}); }
+  if (victim.roleKey === "legendary_killer") { const heir=living(s).find(p=>p.roleKey==="shadow_rider"); if(heir){heir.roleKey="legendary_killer";heir.factionKey="vampire_slayers";s.events.push({type:"shadow_rider_inherited_killer",targetId:heir.telegramId,detail:"all_legendary_killer_abilities"});} }
   if (victim.roleKey === "sheriff") { const original=living(s).find(p=>p.roleKey==="original_vampire"); if(original){original.jailed=false;s.events.push({type:"original_vampire_released",targetId:original.telegramId});} }
   if (victim.roleKey === "queen_of_forest") s.events.push({type:"queen_forest_curse",detail:"first_night_after_death_all_visitors_die"});
 }
@@ -179,8 +180,8 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(s.phase!=="night"||actor.roleKey!=="ice_queen") throw new Error("Freeze unavailable");
       target!.frozenUntilNight=s.night; s.events.push({type:"player_frozen",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "soul_exchange":
-      if(s.phase!=="night"||actor.roleKey!=="shadow_rider"||actor.soulExchangeUsed) throw new Error("Soul exchange unavailable");
-      actor.soulExchangeUsed=true; actor.soulExchangeTargetId=a.targetId;
+      if(s.phase!=="night"||actor.roleKey!=="shadow_rider") throw new Error("Soul exchange unavailable");
+      actor.soulExchangeTargetId=a.targetId;
       s.events.push({type:"soul_exchange_armed",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "killer_attack":
       if(s.phase!=="night"||!["legendary_killer","shadow_rider"].includes(actor.roleKey)) throw new Error("Killer attack unavailable");
@@ -209,9 +210,10 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
         const redirected=player(s,target!.soulExchangeTargetId); target!.soulExchangeTargetId=undefined;
         if(redirected&&alive(redirected)) kill(s,redirected,"shadow_rider_soul_exchange"); else kill(s,target!,"wolf_attack");
       }
-      else if((actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && Math.random()<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
+      else if((actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && Math.random()<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
         target!.pendingWolfJoin=true; s.events.push({type:"wolf_conversion_pending",actorId:actor.telegramId,targetId:target!.telegramId,detail:"join_next_night"});
       }
+      else if(target!.roleKey==="sheriff") { kill(s,target!,"wolf_attack"); const pack=living(s).filter(p=>p.factionKey==="wolves"); const victim=pack[Math.floor(Math.random()*pack.length)]; if(victim) kill(s,victim,"sheriff_last_shot"); }
       else if(target!.roleKey==="original_vampire") { const alpha=living(s).find(p=>p.roleKey==="alpha_wolf"); for(const wolf of living(s).filter(p=>p.factionKey==="wolves"&&p.roleKey!=="alpha_wolf")) kill(s,wolf,"original_vampire_defense"); if(alpha&&Math.random()<0.2) kill(s,alpha,"original_vampire_defense"); else kill(s,target!,"wolf_attack"); }
       else if(target!.roleKey==="vampire"){kill(s,target!,"wolf_attack");}
       else if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
@@ -245,8 +247,9 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(actor.roleKey!=="pacifist"||s.phase!=="day") throw new Error("Pacifist unavailable");
       s.events.push({type:"execution_cancelled",actorId:actor.telegramId}); break;
     case "cult_invite":
-      if(actor.factionKey!=="cult"||s.phase!=="night") throw new Error("Cult invitation unavailable");
-      if(["werewolf","alpha_wolf","x_wolf","serial_killer","hunter"].includes(target!.roleKey)) {
+      if(actor.factionKey!=="cult"||actor.roleKey!=="cult_leader"||s.phase!=="night"||!living(s).some(p=>p.roleKey==="cult_leader")) throw new Error("Cult invitation unavailable");
+      if(target!.roleKey==="original_vampire") { if(Math.random()<0.5) kill(s,actor,"cult_invitation_to_original_vampire"); else { actor.roleKey="vampire"; actor.factionKey="vampires"; s.events.push({type:"cultist_became_vampire",targetId:actor.telegramId}); } }
+      else if(["werewolf","alpha_wolf","queen_of_forest","x_wolf","serial_killer","legendary_killer","shadow_rider","hunter"].includes(target!.roleKey)) {
         const cultist=living(s).filter(p=>p.factionKey==="cult").sort((x,y)=>x.roleKey==="cult_leader"?1:-1)[0];
         if(cultist) kill(s,cultist,"cult_invitation_backlash");
       } else { target!.factionKey="cult"; target!.roleKey="cultist"; }
@@ -270,7 +273,7 @@ export function resolveNight(s: RoleMatchState): RoleMatchState {
   if(!s.finished){s.phase="day";s.day++;}
   return s;
 }
-export function resolveExecution(s: RoleMatchState, targetId: number): RoleMatchState {
+export function resolveExecution(s: RoleMatchState, targetId: number, sheriffShotTargetId?: number): RoleMatchState {
   if(s.phase!=="voting") throw new Error("Not voting phase");
   const target=player(s,targetId); if(!target||!alive(target)) throw new Error("Invalid execution target");
   if(target.roleKey==="hypocrite"){
@@ -278,6 +281,6 @@ export function resolveExecution(s: RoleMatchState, targetId: number): RoleMatch
     end(s,ids.length>1?"lovers":"hypocrite",ids); return s;
   }
   if(target.roleKey==="prince"&&!target.princeSaved){target.princeSaved=true;s.events.push({type:"prince_saved",targetId});}
-  else kill(s,target,"execution");
+  else { kill(s,target,"execution"); if(target.roleKey==="sheriff" && !target.sheriffBulletUsed && sheriffShotTargetId!==undefined){const shot=player(s,sheriffShotTargetId);if(shot&&alive(shot)&&shot.telegramId!==target.telegramId){target.sheriffBulletUsed=true;kill(s,shot,"sheriff_last_shot");}} }
   checkLastStanding(s); return s;
 }
