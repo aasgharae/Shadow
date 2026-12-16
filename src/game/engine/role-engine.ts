@@ -1,13 +1,15 @@
 import type { MatchPlayer } from "../domain/types.js";
 
-export type FactionKey = "village" | "wolves" | "cult" | "serial_killer" | "hypocrite" | "arsonist";
+export type FactionKey = "village" | "wolves" | "cult" | "serial_killer" | "hypocrite" | "arsonist" | "fire_ice" | "vampires" | "vampire_slayers";
 export type RoleKey =
   | "gunslinger" | "blacksmith" | "goddess_of_love" | "troublemaker" | "villager"
   | "cursed" | "drunk" | "guardian_angel" | "traitor_villager" | "sleepwalker"
   | "pacifist" | "prostitute" | "seer" | "detective" | "hunter" | "mayor"
   | "prince" | "wild_child" | "gravedigger"
   | "alpha_wolf" | "x_wolf" | "witch" | "werewolf" | "wolf_cub"
-  | "serial_killer" | "cult_leader" | "cultist" | "hypocrite" | "arsonist";
+  | "serial_killer" | "cult_leader" | "cultist" | "hypocrite" | "arsonist"
+  | "sheriff" | "queen_of_forest" | "ice_queen" | "king_of_fire"
+  | "original_vampire" | "vampire" | "legendary_killer" | "shadow_rider";
 
 export type GamePhase = "setup" | "day" | "voting" | "night" | "finished";
 export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> {
@@ -21,6 +23,11 @@ export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> 
   oilOnHome?: boolean;
   pendingWolfJoin?: boolean;
   jailedUntilNight?: number;
+  frozenUntilNight?: number;
+  soulExchangeUsed?: boolean;
+  sheriffBulletUsed?: boolean;
+  alphaConversionUsed?: boolean;
+  queenCursePending?: boolean;
 }
 export interface RoleMatchState {
   id: string;
@@ -57,7 +64,9 @@ export type RoleAction =
   | { kind: "declare_mayor"; actorId: number }
   | { kind: "declare_troublemaker"; actorId: number }
   | { kind: "pacify"; actorId: number }
-  | { kind: "vote"; actorId: number; targetId: number };
+  | { kind: "vote"; actorId: number; targetId: number }
+  | { kind: "freeze"; actorId: number; targetId: number }
+  | { kind: "soul_exchange"; actorId: number; targetId: number };
 
 export const ROLE_DEFINITIONS: Readonly<Record<RoleKey, { faction: FactionKey; name: string }>> = {
   gunslinger:{faction:"village",name:"تفنگدار"}, blacksmith:{faction:"village",name:"آهنگر"},
@@ -74,7 +83,11 @@ export const ROLE_DEFINITIONS: Readonly<Record<RoleKey, { faction: FactionKey; n
   werewolf:{faction:"wolves",name:"گرگ معمولی"}, wolf_cub:{faction:"wolves",name:"توله گرگ"},
   serial_killer:{faction:"serial_killer",name:"قاتل زنجیره‌ای"},
   cult_leader:{faction:"cult",name:"رئیس فرقه"}, cultist:{faction:"cult",name:"فرقه‌گرا"},
-  hypocrite:{faction:"hypocrite",name:"منافق"}, arsonist:{faction:"arsonist",name:"آتش‌زن"}
+  hypocrite:{faction:"hypocrite",name:"منافق"}, arsonist:{faction:"fire_ice",name:"پادشاه آتش"},
+  sheriff:{faction:"village",name:"کلانتر"}, queen_of_forest:{faction:"wolves",name:"ملکه جنگل"},
+  ice_queen:{faction:"fire_ice",name:"ملکه یخ"}, king_of_fire:{faction:"fire_ice",name:"پادشاه آتش"},
+  original_vampire:{faction:"vampires",name:"ومپایر اصیل"}, vampire:{faction:"vampires",name:"ومپایر"},
+  legendary_killer:{faction:"vampire_slayers",name:"قاتل افسانه‌ای"}, shadow_rider:{faction:"vampire_slayers",name:"سایه‌سوار"}
 };
 
 const alive = (p: RolePlayer) => p.state === "alive";
