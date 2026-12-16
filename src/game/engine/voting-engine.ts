@@ -10,6 +10,7 @@ export interface VoteSession {
 
 export interface VoteResult {
   executedPlayerId?: number;
+  savedByPrince?: number;
   tiedPlayerIds: number[];
   totals: Array<{ playerId: number; votes: number }>;
   message: string;
@@ -82,19 +83,26 @@ export function resolveVote(
     };
   }
 
-  const executedPlayerId = tied[0]!.playerId;
-  resolveExecution(state, executedPlayerId, sheriffShotTargetId);
-  state.events.push({ type: "vote_resolved", targetId: executedPlayerId, detail: String(highest) });
+  const targetId = tied[0]!.playerId;
+  resolveExecution(state, targetId, sheriffShotTargetId);
+  state.events.push({ type: "vote_resolved", targetId, detail: String(highest) });
+  const targetAfter = state.players.find(p => p.telegramId === targetId);
+  const savedByPrince = targetAfter?.roleKey === "prince" && targetAfter.state === "alive" &&
+    state.events.some(event => event.type === "prince_saved" && event.targetId === targetId);
+  const hypocriteWon = state.finished && state.winnerIds.includes(targetId) &&
+    state.players.find(p => p.telegramId === targetId)?.roleKey === "hypocrite";
   return {
     state,
     session: nextSession,
     result: {
-      executedPlayerId,
+      ...(savedByPrince ? { savedByPrince: targetId } : { executedPlayerId: targetId }),
       tiedPlayerIds: [],
       totals: ranked,
-      message: state.finished && state.winnerFaction === "hypocrite"
+      message: hypocriteWon
         ? "منافق با رأی مردم به هدف خود رسید و بازی را برد."
-        : `بازیکن شماره ${executedPlayerId} با ${highest} رأی در معرض اجرای حکم قرار گرفت.`
+        : savedByPrince
+          ? `شاهزاده با ${highest} رأی در خطر اعدام قرار گرفت، اما برای نخستین بار از حکم جان سالم به در برد.`
+          : `بازیکن شماره ${targetId} با ${highest} رأی اعدام شد.`
     }
   };
 }
