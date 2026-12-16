@@ -206,7 +206,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       else kill(s,target!,"legendary_killer"); break;
     case "vampire_visit":
       if(s.phase!=="night"||actor.roleKey!=="vampire") throw new Error("Vampire visit unavailable");
-      if(random(s)<0.3) { kill(s,target!,"vampire_attack"); if(target!.roleKey==="sheriff"){const victim=living(s).find(p=>p.roleKey==="vampire");if(victim)kill(s,victim,"sheriff_last_shot");} } else s.events.push({type:"vampire_blood_drank",actorId:actor.telegramId,targetId:a.targetId,detail:"target_forgets_events_of_this_night"});
+      if(random(s)<0.3) { kill(s,target!,"vampire_attack"); if(target!.roleKey==="sheriff"&&!target!.sheriffBulletUsed){target!.sheriffBulletUsed=true;const vampires=living(s).filter(p=>p.roleKey==="vampire");const victim=vampires[Math.floor(random(s)*vampires.length)];if(victim)kill(s,victim,"sheriff_last_shot");} } else s.events.push({type:"vampire_blood_drank",actorId:actor.telegramId,targetId:a.targetId,detail:"target_forgets_events_of_this_night"});
       break;
     case "vampire_attack":
       if(s.phase!=="night"||actor.roleKey!=="vampire"||!["legendary_killer","shadow_rider"].includes(target!.roleKey)) throw new Error("Vampire attack unavailable");
@@ -315,5 +315,5 @@ export function resolveExecution(s: RoleMatchState, targetId: number, sheriffSho
   }
   if(target.roleKey==="prince"&&!target.princeSaved){target.princeSaved=true;s.events.push({type:"prince_saved",targetId});}
   else { kill(s,target,"execution"); if(target.roleKey==="sheriff" && !target.sheriffBulletUsed && sheriffShotTargetId!==undefined){const shot=player(s,sheriffShotTargetId);if(shot&&alive(shot)&&shot.telegramId!==target.telegramId){target.sheriffBulletUsed=true;kill(s,shot,"sheriff_last_shot");}} }
-  checkLastStanding(s); return s;
+  checkLastStanding(s); if (!s.finished) s.phase = "day"; return s;
 }
