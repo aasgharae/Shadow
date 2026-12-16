@@ -70,6 +70,8 @@ export function buildDawnReport(
     const name = displayNames[id] ?? `بازیکن ${id}`;
     const cause = event.detail ?? "unknown";
     const source = CAUSE_TEXT[cause] ?? DEFAULT_CAUSE;
+    const roleName = ROLE_DEFINITIONS[victim.roleKey].name;
+    const person = `${roleName} عزیز، ${name}`;
     entries.push({
       playerId: id,
       displayName: name,
