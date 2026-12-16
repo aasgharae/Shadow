@@ -28,6 +28,7 @@ export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> 
   sheriffBulletUsed?: boolean;
   alphaConversionUsed?: boolean;
   queenCursePending?: boolean;
+  soulExchangeTargetId?: number;
 }
 export interface RoleMatchState {
   id: string;
@@ -106,6 +107,7 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
     if (lover && alive(lover)) kill(s, lover, "lover_grief");
   }
   if (victim.roleKey === "wolf_cub") s.events.push({type:"wolf_cub_revenge",detail:"next_night_two_kills"});
+  if (victim.roleKey === "queen_of_forest") s.events.push({type:"queen_forest_curse",detail:"first_night_after_death_all_visitors_die"});
 }
 function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", ids: number[]): void {
   if (s.finished) return;
@@ -148,6 +150,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
   const target = targetId === undefined ? undefined : player(s,targetId);
   if (targetId !== undefined && (!target || !alive(target) || target.telegramId===actor.telegramId)) throw new Error("Invalid target");
   const useKey=(ability:string)=>`${s.id}:${actor.telegramId}:${ability}`;
+  if (s.phase === "night" && actor.frozenUntilNight !== undefined && actor.frozenUntilNight >= s.night) throw new Error("Player is frozen this night");
   switch(a.kind) {
     case "shoot":
       if(s.phase!=="day"||actor.roleKey!=="gunslinger"||actor.bullets!<=0||once(s,useKey("shoot:"+s.day))) throw new Error("Shooting unavailable");
@@ -162,6 +165,13 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
     case "sleep":
       if(s.phase!=="night"||actor.roleKey!=="sleepwalker"||once(s,useKey("sleep"))) throw new Error("Sleep ability unavailable");
       mark(s,useKey("sleep")); s.events.push({type:"global_sleep",detail:"cancel_all_night_actions"}); break;
+    case "freeze":
+      if(s.phase!=="night"||actor.roleKey!=="ice_queen") throw new Error("Freeze unavailable");
+      target!.frozenUntilNight=s.night; s.events.push({type:"player_frozen",actorId:actor.telegramId,targetId:a.targetId}); break;
+    case "soul_exchange":
+      if(s.phase!=="night"||actor.roleKey!=="shadow_rider"||actor.soulExchangeUsed) throw new Error("Soul exchange unavailable");
+      actor.soulExchangeUsed=true; actor.soulExchangeTargetId=a.targetId;
+      s.events.push({type:"soul_exchange_armed",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "protect":
       if(s.phase!=="night"||actor.roleKey!=="guardian_angel") throw new Error("Protection unavailable");
       s.events.push({type:"protection",actorId:actor.telegramId,targetId:a.targetId}); break;
@@ -173,7 +183,14 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       { const oiled=s.players.filter(p=>p.oilOnHome&&alive(p)); for(const p of oiled) kill(s,p,"arson"); for(const p of s.players) p.oilOnHome=false; s.events.push({type:"fire_resolved",actorId:actor.telegramId,detail:String(oiled.length)}); } break;
     case "wolf_attack":
       if(s.phase!=="night"||!isWolf(actor)) throw new Error("Wolf attack unavailable");
-      if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
+      if(target!.roleKey==="shadow_rider" && target!.soulExchangeTargetId!==undefined) {
+        const redirected=player(s,target!.soulExchangeTargetId); target!.soulExchangeTargetId=undefined;
+        if(redirected&&alive(redirected)) kill(s,redirected,"shadow_rider_soul_exchange"); else kill(s,target!,"wolf_attack");
+      }
+      else if((actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && Math.random()<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
+        target!.pendingWolfJoin=true; s.events.push({type:"wolf_conversion_pending",actorId:actor.telegramId,targetId:target!.telegramId,detail:"join_next_night"});
+      }
+      else if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
       else if(target!.roleKey==="drunk"){s.events.push({type:"wolves_poisoned",detail:"pack_attack_blocked_next_night"});}
       else if(target!.roleKey==="serial_killer"){
         const wolves=living(s).filter(isWolf).sort((x,y)=>["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(x.roleKey)-["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(y.roleKey));
