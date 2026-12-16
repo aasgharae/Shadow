@@ -158,7 +158,7 @@ function resolveVillageConversion(s: RoleMatchState): void {
 export function createRoleMatch(id: string, players: RolePlayer[], seed = 1): RoleMatchState {
   if (players.length > 45) throw new Error("A match cannot exceed 45 players");
   if (new Set(players.map(p=>p.telegramId)).size !== players.length) throw new Error("Duplicate player");
-  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire",conversionChance:p.roleKey==="original_vampire"?0.4:p.conversionChance})),usedAbilities:[],events:[],winnerIds:[],finished:false,wolfAttackTargets:[],randomSeed:seed>>>0};
+  return {id,phase:"setup",day:0,night:0,players:players.map(p=>{const initialized:RolePlayer={...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire"};if(p.roleKey==="original_vampire")initialized.conversionChance=0.4;return initialized;}),usedAbilities:[],events:[],winnerIds:[],finished:false,wolfAttackTargets:[],randomSeed:seed>>>0};
 }
 export function startRoleMatch(s: RoleMatchState): RoleMatchState {
   if (s.phase !== "setup") throw new Error("Match already started");
