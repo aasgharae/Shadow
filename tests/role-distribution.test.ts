@@ -21,10 +21,14 @@ describe("role distribution thresholds",()=>{
     expect(roles).toContain("cultist");
   });
   it("unlocks serial killer at twenty players and arsonist at twenty-five",()=>{
-    expect(buildRoleDistribution(19,{seed:7}).map(x=>x.roleKey)).not.toContain("serial_killer");
-    expect(buildRoleDistribution(20,{seed:7}).map(x=>x.roleKey)).toContain("serial_killer");
-    expect(buildRoleDistribution(24,{seed:7}).map(x=>x.roleKey)).not.toContain("arsonist");
-    expect(buildRoleDistribution(25,{seed:7}).map(x=>x.roleKey)).toContain("arsonist");
+    expect(buildRoleDistribution(19,{seed:7}).map(x=>x.roleKey)).not.toContain("legendary_killer");
+    expect(buildRoleDistribution(20,{seed:7}).map(x=>x.roleKey)).toContain("legendary_killer");
+    expect(buildRoleDistribution(20,{seed:7}).map(x=>x.roleKey)).toContain("shadow_rider");
+    expect(buildRoleDistribution(29,{seed:7}).map(x=>x.roleKey)).not.toContain("ice_queen");
+    expect(buildRoleDistribution(30,{seed:7}).map(x=>x.roleKey)).toContain("ice_queen");
+    expect(buildRoleDistribution(34,{seed:7}).map(x=>x.roleKey)).not.toContain("original_vampire");
+    expect(buildRoleDistribution(35,{seed:7}).map(x=>x.roleKey)).toContain("original_vampire");
+    expect(buildRoleDistribution(35,{seed:7}).map(x=>x.roleKey)).toContain("vampire");
   });
   it("always returns exactly one slot per player",()=>{
     for(let n=6;n<=45;n++) expect(buildRoleDistribution(n,{seed:n})).toHaveLength(n);
