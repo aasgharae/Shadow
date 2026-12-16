@@ -29,6 +29,7 @@ export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> 
   alphaConversionUsed?: boolean;
   queenCursePending?: boolean;
   jailed?: boolean;
+  conversionChance?: number;
   soulExchangeTargetId?: number;
   soulExchangeTargetId?: number;
 }
@@ -74,7 +75,8 @@ export type RoleAction =
   | { kind: "soul_exchange"; actorId: number; targetId: number }
   | { kind: "killer_attack"; actorId: number; targetId: number }
   | { kind: "vampire_visit"; actorId: number; targetId: number }
-  | { kind: "vampire_attack"; actorId: number; targetId: number };
+  | { kind: "vampire_attack"; actorId: number; targetId: number }
+  | { kind: "convert"; actorId: number; targetId: number };
 
 export const ROLE_DEFINITIONS: Readonly<Record<RoleKey, { faction: FactionKey; name: string }>> = {
   gunslinger:{faction:"village",name:"تفنگدار"}, blacksmith:{faction:"village",name:"آهنگر"},
@@ -117,6 +119,7 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
   if (victim.roleKey === "queen_of_forest") { s.queenCurseNight=s.night+1; s.events.push({type:"queen_forest_curse",detail:"first_night_after_death_all_visitors_die"}); }
   if (victim.roleKey === "legendary_killer") { const heir=living(s).find(p=>p.roleKey==="shadow_rider"); if(heir){heir.roleKey="legendary_killer";heir.factionKey="vampire_slayers";s.events.push({type:"shadow_rider_inherited_killer",targetId:heir.telegramId,detail:"all_legendary_killer_abilities"});} }
   if (victim.roleKey === "sheriff") { const original=living(s).find(p=>p.roleKey==="original_vampire"); if(original){original.jailed=false;s.events.push({type:"original_vampire_released",targetId:original.telegramId});} }
+  if (victim.roleKey === "original_vampire") { const heir=living(s).find(p=>p.roleKey==="vampire"); if(heir){heir.conversionChance=0.2;s.events.push({type:"vampire_inherited_conversion",targetId:heir.telegramId,detail:"20_percent"});} }
   if (victim.roleKey === "queen_of_forest") s.events.push({type:"queen_forest_curse",detail:"first_night_after_death_all_visitors_die"});
 }
 function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", ids: number[]): void {
@@ -132,7 +135,8 @@ function checkLastStanding(s: RoleMatchState): void {
       const lover = player(s,last.loverId);
       if (lover && lover.state === "dead") end(s,"lovers",[last.telegramId,lover.telegramId]);
       else end(s,last.factionKey,[last.telegramId]);
-    } else end(s,last.factionKey,[last.telegramId]);
+    } else if(last.factionKey==="fire_ice"){end(s,"fire_ice",s.players.filter(p=>p.factionKey==="fire_ice").map(p=>p.telegramId));}
+    else end(s,last.factionKey,[last.telegramId]);
   }
 }
 function resolveVillageConversion(s: RoleMatchState): void {
@@ -145,7 +149,7 @@ function resolveVillageConversion(s: RoleMatchState): void {
 export function createRoleMatch(id: string, players: RolePlayer[]): RoleMatchState {
   if (players.length > 45) throw new Error("A match cannot exceed 45 players");
   if (new Set(players.map(p=>p.telegramId)).size !== players.length) throw new Error("Duplicate player");
-  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire"})),usedAbilities:[],events:[],winnerIds:[],finished:false};
+  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire",conversionChance:p.roleKey==="original_vampire"?0.4:p.conversionChance})),usedAbilities:[],events:[],winnerIds:[],finished:false};
 }
 export function startRoleMatch(s: RoleMatchState): RoleMatchState {
   if (s.phase !== "setup") throw new Error("Match already started");
@@ -198,11 +202,16 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
     case "protect":
       if(s.phase!=="night"||actor.roleKey!=="guardian_angel") throw new Error("Protection unavailable");
       s.events.push({type:"protection",actorId:actor.telegramId,targetId:a.targetId}); break;
+    case "convert":
+      if(s.phase!=="night"||!["original_vampire","vampire"].includes(actor.roleKey)||actor.jailed) throw new Error("Vampire conversion unavailable");
+      if(target!.factionKey==="vampires") throw new Error("Target is already a vampire");
+      if(Math.random()<(actor.conversionChance??0)){target!.roleKey="vampire";target!.factionKey="vampires";s.events.push({type:"player_converted_to_vampire",actorId:actor.telegramId,targetId:a.targetId});}
+      else s.events.push({type:"vampire_conversion_failed",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "oil":
-      if(s.phase!=="night"||actor.roleKey!=="arsonist") throw new Error("Oil action unavailable");
+      if(s.phase!=="night"||(actor.roleKey!=="arsonist"&&actor.roleKey!=="king_of_fire")) throw new Error("Oil action unavailable");
       target!.oilOnHome=true; s.events.push({type:"oiled_home",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "ignite":
-      if(s.phase!=="night"||actor.roleKey!=="arsonist") throw new Error("Ignition unavailable");
+      if(s.phase!=="night"||(actor.roleKey!=="arsonist"&&actor.roleKey!=="king_of_fire")) throw new Error("Ignition unavailable");
       { const oiled=s.players.filter(p=>p.oilOnHome&&alive(p)); for(const p of oiled) kill(s,p,"arson"); for(const p of s.players) p.oilOnHome=false; s.events.push({type:"fire_resolved",actorId:actor.telegramId,detail:String(oiled.length)}); } break;
     case "wolf_attack":
       if(s.phase!=="night"||!isWolf(actor)) throw new Error("Wolf attack unavailable");
