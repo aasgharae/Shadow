@@ -4,7 +4,8 @@ export interface RoleSlot { roleKey: RoleKey; factionKey: FactionKey }
 export interface DistributionOptions { seed?: number; includeOptionalVillageRoles?: boolean }
 export const ROLE_UNLOCKS: Readonly<Partial<Record<RoleKey, number>>> = {
   alpha_wolf: 10, hunter: 13, cult_leader: 13, cultist: 13,
-  serial_killer: 20, arsonist: 25
+  legendary_killer: 20, shadow_rider: 20, king_of_fire: 25, ice_queen: 30,
+  original_vampire: 35, vampire: 35
 };
 const VILLAGE_POOL: RoleKey[] = [
   "gunslinger","blacksmith","goddess_of_love","troublemaker","villager","cursed","drunk",
@@ -12,7 +13,7 @@ const VILLAGE_POOL: RoleKey[] = [
   "detective","hunter","mayor","prince","wild_child","gravedigger"
 ];
 const WOLF_POOL: RoleKey[] = ["werewolf","wolf_cub","x_wolf","alpha_wolf","witch"];
-const INDEPENDENTS: RoleKey[] = ["serial_killer","arsonist","hypocrite"];
+const INDEPENDENTS: RoleKey[] = ["legendary_killer","shadow_rider","king_of_fire","ice_queen","original_vampire","vampire","hypocrite"];
 
 function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -28,7 +29,7 @@ function slot(roleKey: RoleKey): RoleSlot { return {roleKey,factionKey:ROLE_DEFI
 /**
  * Builds a conservative baseline roster. Unlock thresholds mean "eligible", not guaranteed.
  * At most one serial killer and one arsonist are selected; cult starts with a leader
- * and one cultist at 13+ players. Wolf count scales with lobby size.
+ * and two cultists at 13+ players. Vampire roles unlock at 35+. Wolf count scales with lobby size.
  */
 export function buildRoleDistribution(playerCount: number, options: DistributionOptions = {}): RoleSlot[] {
   if(!Number.isInteger(playerCount)||playerCount<6||playerCount>45) throw new Error("Player count must be between 6 and 45");
@@ -44,9 +45,11 @@ export function buildRoleDistribution(playerCount: number, options: Distribution
   while(wolves.length<wolfCount) wolves.push("werewolf");
   for(const role of wolves.slice(0,wolfCount)) roster.push(slot(role));
 
-  if(playerCount>=13) { roster.push(slot("hunter"),slot("cult_leader"),slot("cultist")); }
-  if(playerCount>=20) roster.push(slot("serial_killer"));
-  if(playerCount>=25) roster.push(slot("arsonist"));
+  roster.push(slot("sheriff"));
+  if(playerCount>=13) { roster.push(slot("hunter"),slot("cult_leader"),slot("cultist"),slot("cultist")); }
+  if(playerCount>=20) roster.push(slot("legendary_killer"),slot("shadow_rider"));
+  if(playerCount>=30) roster.push(slot("king_of_fire"),slot("ice_queen"));
+  if(playerCount>=35) roster.push(slot("original_vampire"),slot("vampire"));
 
   const optional=shuffle(VILLAGE_POOL.filter(r=>r!=="hunter" && r!=="villager"),random);
   const remaining=playerCount-roster.length;
