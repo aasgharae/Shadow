@@ -18,7 +18,7 @@ describe("role distribution thresholds",()=>{
     const roles=buildRoleDistribution(13,{seed:7}).map(x=>x.roleKey);
     expect(roles).toContain("hunter");
     expect(roles).toContain("cult_leader");
-    expect(roles).toContain("cultist");
+    expect(roles.filter(r=>r==="cultist")).toHaveLength(2);
   });
   it("unlocks serial killer at twenty players and arsonist at twenty-five",()=>{
     expect(buildRoleDistribution(19,{seed:7}).map(x=>x.roleKey)).not.toContain("legendary_killer");
@@ -29,6 +29,9 @@ describe("role distribution thresholds",()=>{
     expect(buildRoleDistribution(34,{seed:7}).map(x=>x.roleKey)).not.toContain("original_vampire");
     expect(buildRoleDistribution(35,{seed:7}).map(x=>x.roleKey)).toContain("original_vampire");
     expect(buildRoleDistribution(35,{seed:7}).map(x=>x.roleKey)).toContain("vampire");
+  });
+  it("includes the sheriff in every match",()=>{
+    for(let n=6;n<=45;n++) expect(buildRoleDistribution(n,{seed:n}).map(x=>x.roleKey)).toContain("sheriff");
   });
   it("always returns exactly one slot per player",()=>{
     for(let n=6;n<=45;n++) expect(buildRoleDistribution(n,{seed:n})).toHaveLength(n);
