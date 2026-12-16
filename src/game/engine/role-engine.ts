@@ -31,6 +31,7 @@ export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> 
   jailed?: boolean;
   conversionChance?: number;
   soulExchangeTargetId?: number;
+  cultJoinedAt?: number;
 }
 export interface RoleMatchState {
   id: string;
@@ -219,7 +220,13 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       else kill(s,target!,"legendary_killer"); break;
     case "vampire_visit":
       if(s.phase!=="night"||actor.roleKey!=="vampire") throw new Error("Vampire visit unavailable");
-      if(random(s)<0.3) { kill(s,target!,"vampire_attack"); if(target!.roleKey==="sheriff"&&!target!.sheriffBulletUsed){target!.sheriffBulletUsed=true;const vampires=living(s).filter(p=>p.roleKey==="vampire");const victim=vampires[Math.floor(random(s)*vampires.length)];if(victim)kill(s,victim,"sheriff_last_shot");} } else s.events.push({type:"vampire_blood_drank",actorId:actor.telegramId,targetId:a.targetId,detail:"target_forgets_events_of_this_night"});
+      if(target!.roleKey==="sheriff") {
+        kill(s,target!,"vampire_attack");
+        const ordinaryVampires=living(s).filter(p=>p.roleKey==="vampire"&&p.telegramId!==actor.telegramId);
+        const victim=ordinaryVampires[Math.floor(random(s)*ordinaryVampires.length)];
+        if(victim) kill(s,victim,"sheriff_last_shot");
+      } else if(random(s)<0.3) kill(s,target!,"vampire_attack");
+      else s.events.push({type:"vampire_blood_drank",actorId:actor.telegramId,targetId:a.targetId,detail:"target_forgets_events_of_this_night"});
       break;
     case "vampire_attack":
       if(s.phase!=="night"||actor.roleKey!=="vampire"||!["legendary_killer","shadow_rider"].includes(target!.roleKey)) throw new Error("Vampire attack unavailable");
@@ -247,14 +254,14 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
         const redirected=player(s,target!.soulExchangeTargetId); delete target!.soulExchangeTargetId;
         if(redirected&&alive(redirected)) kill(s,redirected,"shadow_rider_soul_exchange"); else kill(s,target!,"wolf_attack");
       }
-      else if(target!.roleKey!=="original_vampire" && (actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && random(s)<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
-        target!.pendingWolfJoin=true; s.events.push({type:"wolf_conversion_pending",actorId:actor.telegramId,targetId:target!.telegramId,detail:"join_next_night"});
-      }
-      else if(target!.roleKey==="sheriff") { target!.sheriffBulletUsed=true; kill(s,target!,"wolf_attack"); const pack=living(s).filter(p=>p.factionKey==="wolves"); const victim=pack[Math.floor(random(s)*pack.length)]; if(victim) kill(s,victim,"sheriff_last_shot"); }
+      else if(target!.roleKey==="sheriff") { kill(s,target!,"wolf_attack"); kill(s,actor,"sheriff_last_shot"); }
       else if(target!.roleKey==="original_vampire") { const alpha=living(s).find(p=>p.roleKey==="alpha_wolf"); for(const wolf of living(s).filter(p=>p.factionKey==="wolves"&&p.roleKey!=="alpha_wolf")) kill(s,wolf,"original_vampire_defense"); if(alpha&&random(s)<0.2) kill(s,alpha,"original_vampire_defense"); else kill(s,target!,"wolf_attack"); }
       else if(target!.roleKey==="vampire"){kill(s,target!,"wolf_attack");}
       else if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
       else if(target!.roleKey==="drunk"){s.wolvesPoisonedUntilNight=s.night+1;s.events.push({type:"wolves_poisoned",detail:"pack_attack_blocked_next_night"});}
+      else if((actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && random(s)<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
+        target!.pendingWolfJoin=true; s.events.push({type:"wolf_conversion_pending",actorId:actor.telegramId,targetId:target!.telegramId,detail:"join_next_night"});
+      }
       else if(["serial_killer","legendary_killer","shadow_rider"].includes(target!.roleKey)){
         const wolves=living(s).filter(isWolf).sort((x,y)=>["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(x.roleKey)-["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(y.roleKey));
         if(random(s)<0.1) kill(s,target!,"wolf_attack"); else if(wolves[0]) kill(s,wolves[0],"serial_killer_defense");
@@ -288,12 +295,19 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(actor.roleKey!=="pacifist"||s.phase!=="day") throw new Error("Pacifist unavailable");
       s.pacifistCancelledDay=s.day;s.events.push({type:"execution_cancelled",actorId:actor.telegramId}); break;
     case "cult_invite":
-      if(actor.factionKey!=="cult"||actor.roleKey!=="cult_leader"||s.phase!=="night"||!living(s).some(p=>p.roleKey==="cult_leader")) throw new Error("Cult invitation unavailable");
-      if(target!.roleKey==="original_vampire") { if(random(s)<0.5) kill(s,actor,"cult_invitation_to_original_vampire"); else { actor.roleKey="vampire"; actor.factionKey="vampires"; s.events.push({type:"cultist_became_vampire",targetId:actor.telegramId}); } }
-      else if(["werewolf","alpha_wolf","queen_of_forest","x_wolf","serial_killer","legendary_killer","shadow_rider","hunter"].includes(target!.roleKey)) {
-        const cultist=living(s).filter(p=>p.factionKey==="cult").sort((x,y)=>x.roleKey==="cult_leader"?1:-1)[0];
-        if(cultist) kill(s,cultist,"cult_invitation_backlash");
-      } else { target!.factionKey="cult"; target!.roleKey="cultist"; }
+      if(actor.factionKey!=="cult"||!["cult_leader","cultist"].includes(actor.roleKey)||s.phase!=="night"||!living(s).some(p=>p.roleKey==="cult_leader")) throw new Error("Cult invitation unavailable");
+      if(target!.roleKey==="original_vampire") {
+        if(random(s)<0.5) kill(s,actor,"cult_invitation_to_original_vampire");
+        else { actor.roleKey="vampire"; actor.factionKey="vampires"; s.events.push({type:"cultist_became_vampire",targetId:actor.telegramId}); }
+      } else if(["werewolf","alpha_wolf","queen_of_forest","x_wolf","serial_killer","legendary_killer","shadow_rider","hunter"].includes(target!.roleKey)) {
+        const cultists=living(s).filter(p=>p.roleKey==="cultist");
+        const newest=cultists.sort((x,y)=>(y.cultJoinedAt??-1)-(x.cultJoinedAt??-1));
+        const victim=target!.roleKey==="hunter" ? newest[0] : cultists[Math.floor(random(s)*cultists.length)];
+        if(victim) kill(s,victim,"cult_invitation_backlash");
+      } else {
+        target!.factionKey="cult"; target!.roleKey="cultist"; target!.cultJoinedAt=s.events.length;
+        s.events.push({type:"cult_member_recruited",actorId:actor.telegramId,targetId:target!.telegramId});
+      }
       break;
     case "vote":
       if(s.phase!=="voting") throw new Error("Voting is closed");
