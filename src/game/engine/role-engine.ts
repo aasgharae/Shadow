@@ -322,6 +322,7 @@ export function resolveExecution(s: RoleMatchState, targetId: number, sheriffSho
   if(s.phase!=="voting") throw new Error("Not voting phase");
   const target=player(s,targetId); if(!target||!alive(target)) throw new Error("Invalid execution target");
   if(s.pacifistCancelledDay===s.day){s.events.push({type:"execution_prevented_by_pacifist",targetId});return s;}
+  if (target.roleKey === "sheriff" && !target.sheriffBulletUsed && sheriffShotTargetId === undefined) throw new Error("Sheriff must choose a final-shot target before execution");
   if(target.roleKey==="hypocrite"){
     const ids=[target.telegramId]; if(target.loverId!==undefined) ids.push(target.loverId);
     end(s,ids.length>1?"lovers":"hypocrite",ids); return s;
