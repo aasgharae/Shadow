@@ -45,6 +45,7 @@ export interface RoleMatchState {
   finished: boolean;
   wolfCubRevengeNight?: number;
   queenCurseNight?: number;
+  randomSeed: number;
   wolfAttackTargets?: number[];
   wolvesPoisonedUntilNight?: number;
 }
@@ -106,6 +107,7 @@ const once = (s: RoleMatchState, key: string) => s.usedAbilities.includes(key);
 const mark = (s: RoleMatchState, key: string) => { s.usedAbilities.push(key); };
 const player = (s: RoleMatchState, id: number) => s.players.find(p => p.telegramId === id);
 const living = (s: RoleMatchState) => s.players.filter(alive);
+function random(s: RoleMatchState): number { s.randomSeed=(Math.imul(s.randomSeed,1664525)+1013904223)>>>0; return s.randomSeed/4294967296; }
 const isWolf = (p: RolePlayer) => p.factionKey === "wolves" && p.roleKey !== "witch";
 
 function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
@@ -147,10 +149,10 @@ function resolveVillageConversion(s: RoleMatchState): void {
     s.events.push({type:"faction_changed",targetId:p.telegramId,detail:"traitor_to_wolf"});
   }
 }
-export function createRoleMatch(id: string, players: RolePlayer[]): RoleMatchState {
+export function createRoleMatch(id: string, players: RolePlayer[], seed = 1): RoleMatchState {
   if (players.length > 45) throw new Error("A match cannot exceed 45 players");
   if (new Set(players.map(p=>p.telegramId)).size !== players.length) throw new Error("Duplicate player");
-  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire",conversionChance:p.roleKey==="original_vampire"?0.4:p.conversionChance})),usedAbilities:[],events:[],winnerIds:[],finished:false,wolfAttackTargets:[]};
+  return {id,phase:"setup",day:0,night:0,players:players.map(p=>({...p,bullets:p.roleKey==="gunslinger"?2:p.bullets??0,jailed:p.roleKey==="original_vampire",conversionChance:p.roleKey==="original_vampire"?0.4:p.conversionChance})),usedAbilities:[],events:[],winnerIds:[],finished:false,wolfAttackTargets:[],randomSeed:seed>>>0};
 }
 export function startRoleMatch(s: RoleMatchState): RoleMatchState {
   if (s.phase !== "setup") throw new Error("Match already started");
@@ -194,7 +196,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
     case "killer_attack":
       if(s.phase!=="night"||!["legendary_killer","shadow_rider"].includes(actor.roleKey)) throw new Error("Killer attack unavailable");
       if(target!.roleKey==="shadow_rider" && target!.soulExchangeTargetId!==undefined){const redirected=player(s,target!.soulExchangeTargetId);delete target!.soulExchangeTargetId;if(redirected&&alive(redirected))kill(s,redirected,"soul_exchange");else kill(s,target!,"killer_attack");}
-      else if(target!.roleKey==="sheriff" && !target!.sheriffBulletUsed){target!.sheriffBulletUsed=true;kill(s,target!,"legendary_killer");if(Math.random()<0.5&&Math.random()<0.5)kill(s,actor,"sheriff_last_shot");}
+      else if(target!.roleKey==="sheriff" && !target!.sheriffBulletUsed){target!.sheriffBulletUsed=true;kill(s,target!,"legendary_killer");if(random(s)<0.5&&Math.random()<0.5)kill(s,actor,"sheriff_last_shot");}
       else kill(s,target!,"legendary_killer"); break;
     case "vampire_visit":
       if(s.phase!=="night"||actor.roleKey!=="vampire") throw new Error("Vampire visit unavailable");
