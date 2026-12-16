@@ -31,7 +31,6 @@ export interface RolePlayer extends Omit<MatchPlayer, "roleKey" | "factionKey"> 
   jailed?: boolean;
   conversionChance?: number;
   soulExchangeTargetId?: number;
-  soulExchangeTargetId?: number;
 }
 export interface RoleMatchState {
   id: string;
@@ -189,7 +188,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       s.events.push({type:"soul_exchange_armed",actorId:actor.telegramId,targetId:a.targetId}); break;
     case "killer_attack":
       if(s.phase!=="night"||!["legendary_killer","shadow_rider"].includes(actor.roleKey)) throw new Error("Killer attack unavailable");
-      if(target!.roleKey==="shadow_rider" && target!.soulExchangeTargetId!==undefined){const redirected=player(s,target!.soulExchangeTargetId);target!.soulExchangeTargetId=undefined;if(redirected&&alive(redirected))kill(s,redirected,"soul_exchange");else kill(s,target!,"killer_attack");}
+      if(target!.roleKey==="shadow_rider" && target!.soulExchangeTargetId!==undefined){const redirected=player(s,target!.soulExchangeTargetId);delete target!.soulExchangeTargetId;if(redirected&&alive(redirected))kill(s,redirected,"soul_exchange");else kill(s,target!,"killer_attack");}
       else if(target!.roleKey==="sheriff" && !target!.sheriffBulletUsed){target!.sheriffBulletUsed=true;kill(s,target!,"legendary_killer");if(Math.random()<0.5&&Math.random()<0.5)kill(s,actor,"sheriff_last_shot");}
       else kill(s,target!,"legendary_killer"); break;
     case "vampire_visit":
