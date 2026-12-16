@@ -35,6 +35,11 @@ const CAUSE_TEXT: Record<string, { attacker: string; narrative: (name: string) =
   prostitute_visited_killer: { attacker: "میزبان قاتل", narrative: n => `${n} پس از ورود به خانه یک قاتل، دیگر بازنگشت.` }
 };
 
+CAUSE_TEXT.shadow_rider_soul_exchange = { attacker: "سایه‌سوار (تبادل روح)", narrative: n => `حمله‌ای که متوجه ${n} بود، با تبادل روح سایه‌سوار به سوی او منحرف شد و جانش را گرفت.` };
+CAUSE_TEXT.serial_killer_defense = { attacker: "دفاع قاتل افسانه‌ای در برابر گرگ‌ها", narrative: n => `${n} در واکنش دفاعی قاتل افسانه‌ای کشته شد.` };
+CAUSE_TEXT.original_vampire_defense = { attacker: "دفاع ومپایر اصیل", narrative: n => `${n} در دفاع مرگبار ومپایر اصیل جان باخت.` };
+CAUSE_TEXT.shadow_rider_soul_exchange = { attacker: "تبادل روح سایه‌سوار", narrative: n => `حمله‌ای که به سوی ${n} منحرف شده بود، جان او را گرفت.` };
+
 const DEFAULT_CAUSE = { attacker: "عامل نامشخص", narrative: (n: string) => `جسد ${n} صبح پیدا شد.` };
 
 function getDeaths(state: RoleMatchState, fromEventIndex = state.nightEventStart ?? 0): RoleEvent[] {
@@ -68,10 +73,10 @@ export function buildDawnReport(
     entries.push({
       playerId: id,
       displayName: name,
-      roleName: ROLE_DEFINITIONS[victim.roleKey].name,
+      roleName,
       cause,
       attacker: source.attacker,
-      narrative: source.narrative(name)
+      narrative: source.narrative(person)
     });
   }
 
