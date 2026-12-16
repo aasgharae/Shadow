@@ -31,7 +31,7 @@ describe("SHADOWS role engine",()=>{
   it("keeps the Original Vampire imprisoned until the Sheriff dies",()=>{
     const s=startRoleMatch(createRoleMatch("v",[p(1,"original_vampire","vampires"),p(2,"sheriff","village"),p(3,"vampire","vampires"),p(4,"villager","village")]));
     expect(()=>submitRoleAction(s,{kind:"convert",actorId:1,targetId:4})).toThrow();
-    s.phase="voting"; resolveExecution(s,2);
+    s.phase="voting"; resolveExecution(s,2,4);
     expect(s.players[0]?.jailed).toBe(false);
     s.phase="night";
     submitRoleAction(s,{kind:"convert",actorId:1,targetId:4});
