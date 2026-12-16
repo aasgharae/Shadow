@@ -132,12 +132,25 @@ function kill(s: RoleMatchState, victim: RolePlayer, cause: string): void {
 }
 function end(s: RoleMatchState, faction: FactionKey | "lovers" | "hypocrite", ids: number[]): void {
   if (s.finished) return;
-  s.finished = true; s.phase = "finished"; s.winnerFaction = faction; s.winnerIds = ids;
+  s.finished = true; s.phase = "finished"; s.winnerFaction = faction;
+  const winners = new Set(ids);
+  if (["wolves", "cult", "fire_ice", "vampires", "vampire_slayers"].includes(faction)) {
+    for (const member of s.players) if (member.factionKey === faction) winners.add(member.telegramId);
+  }
+  for (const id of [...winners]) {
+    const member = player(s, id);
+    if (member?.loverId !== undefined) winners.add(member.loverId);
+  }
+  s.winnerIds = [...winners];
   s.events.push({type:"match_finished",detail:String(faction)});
 }
 function checkLastStanding(s: RoleMatchState): void {
   const alivePlayers = living(s);
-  if (alivePlayers.length > 0 && alivePlayers.every(p=>p.factionKey==="fire_ice")) { end(s,"fire_ice",s.players.filter(p=>p.factionKey==="fire_ice").map(p=>p.telegramId)); return; }
+  const teamFactions: FactionKey[] = ["wolves", "cult", "fire_ice", "vampires", "vampire_slayers"];
+  if (alivePlayers.length > 0 && alivePlayers.every(p => p.factionKey === alivePlayers[0]!.factionKey) && teamFactions.includes(alivePlayers[0]!.factionKey)) {
+    end(s, alivePlayers[0]!.factionKey, alivePlayers.map(p => p.telegramId));
+    return;
+  }
   if (alivePlayers.length === 1) {
     const last = alivePlayers[0]!;
     if (last.loverId !== undefined) {
