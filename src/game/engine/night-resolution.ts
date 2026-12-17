@@ -118,12 +118,17 @@ export function resolveNightActionQueue(
     if (action.kind === "wolf_attack") {
       if (wolfPackResolved) continue;
       wolfPackResolved = true;
-      const ballots = queue.actions.filter((item): item is Extract<RoleAction, {kind:"wolf_attack"}> => item.kind === "wolf_attack")
-        .filter(item => {
-          const voter = draft.players.find(p => p.telegramId === item.actorId);
-          return voter?.state === "alive" && voter.factionKey === "wolves" && voter.roleKey !== "witch" &&
-            !(voter.frozenUntilNight !== undefined && voter.frozenUntilNight >= draft.night);
-        });
+      const wolfBallots = queue.actions.filter((item): item is Extract<RoleAction, {kind:"wolf_attack"}> => item.kind === "wolf_attack");
+      for (const ballot of wolfBallots) {
+        const voter = draft.players.find(p => p.telegramId === ballot.actorId);
+        if (!voter || voter.state !== "alive") recordCancelled(draft, ballot, "actor_not_alive");
+        else if (voter.frozenUntilNight !== undefined && voter.frozenUntilNight >= draft.night) recordCancelled(draft, ballot, "Player is frozen this night");
+      }
+      const ballots = wolfBallots.filter(item => {
+        const voter = draft.players.find(p => p.telegramId === item.actorId);
+        return voter?.state === "alive" && voter.factionKey === "wolves" && voter.roleKey !== "witch" &&
+          !(voter.frozenUntilNight !== undefined && voter.frozenUntilNight >= draft.night);
+      });
       const limit = draft.wolfCubRevengeNight === draft.night ? 2 : 1;
       const targets = chooseTeamTargets(draft, ballots, limit);
       for (const targetId of targets) {
