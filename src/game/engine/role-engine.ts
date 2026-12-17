@@ -260,7 +260,8 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(s.phase!=="night"||!isWolf(actor)) throw new Error("Wolf attack unavailable");
       if(s.events.some(e=>e.type==="wolves_silenced") || (s.wolvesPoisonedUntilNight!==undefined && s.night<=s.wolvesPoisonedUntilNight)) throw new Error("Wolf abilities are disabled this night");
       {const targets=s.wolfAttackTargets??[];const limit=s.wolfCubRevengeNight===s.night?2:1;if(targets.includes(a.targetId)||targets.length>=limit)throw new Error("Wolf pack has used its attack limit");targets.push(a.targetId);s.wolfAttackTargets=targets;}
-      if(target!.roleKey==="sheriff") { kill(s,target!,"wolf_attack"); kill(s,actor,"sheriff_last_shot"); }
+      if(target!.roleKey==="shadow_rider") kill(s,target!,"wolf_attack");
+      else if(target!.roleKey==="sheriff") { kill(s,target!,"wolf_attack"); kill(s,actor,"sheriff_last_shot"); }
       else if(target!.roleKey==="original_vampire") { const alpha=living(s).find(p=>p.roleKey==="alpha_wolf"); for(const wolf of living(s).filter(p=>p.factionKey==="wolves"&&p.roleKey!=="alpha_wolf")) kill(s,wolf,"original_vampire_defense"); if(alpha&&random(s)<0.2) kill(s,alpha,"original_vampire_defense"); else kill(s,target!,"wolf_attack"); }
       else if(target!.roleKey==="vampire"){kill(s,target!,"wolf_attack");}
       else if(target!.roleKey==="cursed"){target!.pendingWolfJoin=true;s.events.push({type:"cursed_marked",targetId:target!.telegramId});}
@@ -268,7 +269,6 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       else if((actor.roleKey==="alpha_wolf"||actor.roleKey==="queen_of_forest") && (actor.roleKey!=="queen_of_forest"||!living(s).some(p=>p.roleKey==="alpha_wolf")) && random(s)<(actor.roleKey==="alpha_wolf"?0.2:0.1)) {
         target!.pendingWolfJoin=true; s.events.push({type:"wolf_conversion_pending",actorId:actor.telegramId,targetId:target!.telegramId,detail:"join_next_night"});
       }
-      else if(target!.roleKey==="shadow_rider") kill(s,target!,"wolf_attack");
       else if(["serial_killer","legendary_killer"].includes(target!.roleKey)){
         const wolves=living(s).filter(isWolf).sort((x,y)=>["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(x.roleKey)-["werewolf","wolf_cub","x_wolf","alpha_wolf"].indexOf(y.roleKey));
         if(random(s)<0.1) kill(s,target!,"wolf_attack"); else if(wolves[0]) kill(s,wolves[0],"serial_killer_defense");
