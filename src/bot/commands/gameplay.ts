@@ -424,13 +424,12 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
           if (bulletin.deathCount > 0) await ctx.api.sendMessage(result.groupId, bulletin.text);
           const publicEvents = result.events.filter(event => ["mayor_declared","gunslinger_revealed","troublemaker_activated","wolves_silenced"].includes(event.type));
           for (const event of publicEvents) {
-            const actor = result.state.players.find(player => player.telegramId === event.actorId);
-            const roleName = actor?.roleKey;
-            const publicText = event.type === "mayor_declared" ? "📣 یک بازیکن هویت کدخدا را اعلام کرد؛ رأی او از این پس دو برابر محاسبه می‌شود."
-              : event.type === "gunslinger_revealed" ? "🔫 تفنگدار هویت خود را آشکار کرد."
-              : event.type === "troublemaker_activated" ? "⚠️ دردسرساز هویت خود را اعلام کرد و توانایی‌اش را فعال ساخت."
-              : "⚒ آهنگر توانایی خود را فعال کرد؛ توانایی‌های تیم گرگ‌ها در شب پیش رو از کار می‌افتد.";
-            if (roleName) await ctx.api.sendMessage(result.groupId, publicText);
+            const actorName = result.names[event.actorId ?? 0] ?? "یک بازیکن";
+            const publicText = event.type === "mayor_declared" ? `📣 ${actorName} هویت کدخدا را اعلام کرد؛ رأی او از این پس دو برابر محاسبه می‌شود.`
+              : event.type === "gunslinger_revealed" ? `🔫 ${actorName} هویت تفنگدار را آشکار کرد.`
+              : event.type === "troublemaker_activated" ? `⚠️ ${actorName} هویت دردسرساز را اعلام کرد و توانایی‌اش را فعال ساخت.`
+              : `⚒ ${actorName}، آهنگر، توانایی خود را فعال کرد؛ توانایی‌های تیم گرگ‌ها در شب پیش رو از کار می‌افتد.`;
+            await ctx.api.sendMessage(result.groupId, publicText);
           }
         }
       }
