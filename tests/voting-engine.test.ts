@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRoleMatch, startRoleMatch, type RolePlayer } from "../src/game/engine/role-engine.js";
-import { castVote, openVote, resolveVote } from "../src/game/engine/voting-engine.js";
+import { beginVoting, castVote, openVote, resolveVote } from "../src/game/engine/voting-engine.js";
 
 const p = (id: number, role: RolePlayer["roleKey"], faction: RolePlayer["factionKey"]): RolePlayer =>
   ({ telegramId: id, state: "alive", roleKey: role, factionKey: faction });
@@ -12,6 +12,23 @@ function votingMatch(players: RolePlayer[]) {
 }
 
 describe("private voting engine", () => {
+
+  it("cancels the day's voting when Pacifist declared before it starts", () => {
+    const state = votingMatch([p(1, "pacifist", "village"), p(2, "villager", "village")]);
+    state.phase = "day";
+    state.pacifistCancelledDay = state.day;
+    expect(beginVoting(state)).toBe(false);
+    expect(state.phase).toBe("day");
+    expect(state.events.some(event => event.type === "daily_vote_cancelled")).toBe(true);
+  });
+
+  it("starts voting normally when Pacifist has not cancelled the day", () => {
+    const state = votingMatch([p(1, "villager", "village"), p(2, "villager", "village")]);
+    state.phase = "day";
+    expect(beginVoting(state)).toBe(true);
+    expect(state.phase).toBe("voting");
+  });
+
   it("counts a declared Mayor's ballot twice", () => {
     const state = votingMatch([p(1, "mayor", "village"), p(2, "villager", "village"), p(3, "villager", "village")]);
     state.players[0]!.revealed = true;
