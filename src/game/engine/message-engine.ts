@@ -98,4 +98,4 @@ export function buildDawnReport(
     attackerGroups: groups
   };
 }
-\n\nexport function buildDawnReport(\n  state: RoleMatchState,\n  displayNames: Readonly<Record<number, string>>,\n  fromEventIndex = state.nightEventStart ?? 0\n): DawnReport {\n  return buildDeathReport(state, displayNames, fromEventIndex, "🌅 گزارش سپیده‌دم");\n}\n
+
