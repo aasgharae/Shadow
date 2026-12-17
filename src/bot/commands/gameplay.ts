@@ -212,7 +212,7 @@ export async function beginDailyVoting(ctx: Context): Promise<void> {
   await ctx.reply(`رأی‌گیری خصوصی آغاز شد. پیام رأی برای ${sent} نفر از ${result.playerIds.length} بازیکن ارسال شد.`);
 }
 
-async function resolveAndAnnounceVote(ctx: Context, matchId: string, session: VoteSession, sheriffShotTargetId?: number): Promise<string> {
+async function resolveAndAnnounceVote(ctx: Context, matchId: string, session: VoteSession, sheriffShotTargetId?: number, sheriffActorId?: number): Promise<string> {
   return await sql.begin(async tx => {
     const rows = await tx`SELECT id, group_id, phase, state_json, vote_session_json, night_queue_json FROM game_matches WHERE id = ${matchId} FOR UPDATE`;
     const row = rows[0] as MatchRow | undefined;
@@ -259,7 +259,7 @@ export async function resolveNightPhase(ctx: Context): Promise<void> {
   if ("error" in result) { await ctx.reply(result.error); return; }
   const report = buildDawnReport(result.state, result.names);
   await ctx.api.sendMessage(result.groupId, report.text);
-  await sendPrivateNightResults(ctx, result.state);
+  await sendPrivateNightResults(ctx, result.state);\n  for (const player of getAlive(result.state)) {\n    try { await sendActionMenu(ctx, result.state, player.telegramId, "day"); } catch { /* Private chat may not be available. */ }\n  }
 }
 
 async function sendPrivateNightResults(ctx: Context, state: RoleMatchState): Promise<void> {
@@ -351,7 +351,7 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
       const rows = await sql`SELECT id, group_id, phase, state_json, vote_session_json, night_queue_json FROM game_matches WHERE id = ${matchId}`;
       const row = rows[0] as MatchRow | undefined;
       if (!row?.vote_session_json || !row.state_json) throw new Error("رأی‌گیری پیدا نشد.");
-      const message = await resolveAndAnnounceVote(ctx, matchId, row.vote_session_json, shotTarget);
+      const message = await resolveAndAnnounceVote(ctx, matchId, row.vote_session_json, shotTarget, ctx.from.id);
       const group = await sql`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`;
       await ctx.api.sendMessage(Number(group[0]?.chat_id), message);
       await ctx.answerCallbackQuery({ text: "انتخاب آخرین گلوله ثبت شد." });
