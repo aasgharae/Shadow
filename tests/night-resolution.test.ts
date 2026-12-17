@@ -43,4 +43,25 @@ describe("queued night resolution",()=>{
     resolveNightActionQueue(state,next);
     expect(state.players[1]?.state).toBe("alive");
   });
+  it("lets Shadow Rider redirect a wolf attack to the chosen player",()=>{
+    const initial=startRoleMatch(createRoleMatch("soul-wolf",[p(1,"werewolf","wolves"),p(2,"shadow_rider","vampire_slayers"),p(3,"villager","village")]));
+    const {state,queue}=beginQueuedNight(initial);
+    let next=queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:2});
+    next=queueNightAction(state,next,{kind:"soul_exchange",actorId:2,targetId:3});
+    const resolved=resolveNightActionQueue(state,next);
+    expect(resolved.players[1]?.state).toBe("alive");
+    expect(resolved.players[2]?.state).toBe("dead");
+    expect(resolved.events.some(e=>e.type==="death"&&e.targetId===3&&e.detail==="shadow_rider_soul_exchange")).toBe(true);
+  });
+
+  it("does not give Shadow Rider the Legendary Killer's wolf retaliation",()=>{
+    const initial=startRoleMatch(createRoleMatch("soul-no-redirect",[p(1,"werewolf","wolves"),p(2,"shadow_rider","vampire_slayers")]));
+    const {state,queue}=beginQueuedNight(initial);
+    const next=queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:2});
+    const resolved=resolveNightActionQueue(state,next);
+    expect(resolved.players[1]?.state).toBe("alive");
+    expect(resolved.players[1]?.roleKey).toBe("werewolf");
+    expect(resolved.players[1]?.state).toBe("alive");
+    expect(resolved.players[2]?.state).toBe("dead");
+  });
 });
