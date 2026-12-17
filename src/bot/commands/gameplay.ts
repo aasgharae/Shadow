@@ -219,11 +219,16 @@ async function resolveAndAnnounceVote(ctx: Context, matchId: string, session: Vo
     const row = rows[0] as MatchRow | undefined;
     if (!row || !row.state_json) throw new Error("بازی فعال پیدا نشد.");
     const state = row.state_json;
+    const eventStart = state.events.length;
+    if (sheriffShotTargetId !== undefined) {
+      const sheriff = state.players.find(player => player.roleKey === "sheriff" && player.state === "alive");
+      if (!sheriff || sheriff.telegramId !== sheriffActorId) throw new Error("فقط خود کلانتر می‌تواند هدف آخرین گلوله را انتخاب کند.");
+    }
     const resolved = resolveVote(state, session, sheriffShotTargetId);
     await saveState(tx, row, resolved.state, { vote: null });
-    const victim = resolved.result.executedPlayerId === undefined ? undefined : state.players.find(p => p.telegramId === resolved.result.executedPlayerId);
-    const roleName = victim ? (await import("../../game/engine/role-engine.js")).ROLE_DEFINITIONS[victim.roleKey].name : undefined;
-    return victim ? `⚖️ نتیجه رأی‌گیری\n${resolved.result.message}\nنقش افشاشده: ${roleName}` : `⚖️ نتیجه رأی‌گیری\n${resolved.result.message}`;
+    const namesRows = await tx`SELECT gp.telegram_id, pp.display_name FROM game_players gp LEFT JOIN player_profiles pp ON pp.telegram_id = gp.telegram_id WHERE gp.match_id = ${row.id}`;
+    const bulletin = buildDeathReport(state, getNames(namesRows as unknown as Array<{ telegram_id: number | string; display_name: string | null }>), eventStart, "⚖️ گزارش مرگ‌های روز");
+    return bulletin.deathCount > 0 ? `${resolved.result.message}\n\n${bulletin.text}` : resolved.result.message;
   });
 }
 
