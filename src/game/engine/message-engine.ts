@@ -83,18 +83,19 @@ export function buildDawnReport(
   }
 
   if (entries.length === 0) {
-    return { text: "🌅 شب گذشته هیچ‌کس جان خود را از دست نداد. روستا با آرامش بیدار شد.", deaths: [], deathCount: 0, attackerGroups: [] };
+    return { text: heading === "🌅 گزارش سپیده‌دم" ? "🌅 شب گذشته هیچ‌کس جان خود را از دست نداد. روستا با آرامش بیدار شد." : `${heading}\nهیچ‌کس در این مرحله جان خود را از دست نداد.`, deaths: [], deathCount: 0, attackerGroups: [] };
   }
 
   const sections = entries.map((entry, index) =>
     `${index + 1}. ${entry.narrative}\nنقش افشاشده: ${entry.roleName}\nعامل مرگ: ${entry.attacker}\nنتیجه: کشته‌شده در جریان بازی.`
   );
   const groups = [...new Set(entries.map(e => e.attacker))];
-  const summary = `📊 خلاصه شب\nتعداد کشته‌شدگان: ${entries.length}\nعاملان مرگ: ${groups.join("، ")}`;
+  const summary = `📊 خلاصه\nتعداد کشته‌شدگان: ${entries.length}\nعاملان مرگ: ${groups.join("، ")}`;
   return {
-    text: `🌅 گزارش سپیده‌دم\n\nشب گذشته روستا شاهد شبی خونین بود. با طلوع آفتاب، اجساد قربانیان پیدا شدند.\n\n${sections.join("\n\n")}\n\n${summary}`,
+    text: `${heading}\n\n${heading === "🌅 گزارش سپیده‌دم" ? "شب گذشته روستا شاهد شبی خونین بود. با طلوع آفتاب، اجساد قربانیان پیدا شدند." : "گزارش رسمی مرگ‌های ثبت‌شده در این مرحله."}\n\n${sections.join("\n\n")}\n\n${summary}`,
     deaths: entries,
     deathCount: entries.length,
     attackerGroups: groups
   };
 }
+\n\nexport function buildDawnReport(\n  state: RoleMatchState,\n  displayNames: Readonly<Record<number, string>>,\n  fromEventIndex = state.nightEventStart ?? 0\n): DawnReport {\n  return buildDeathReport(state, displayNames, fromEventIndex, "🌅 گزارش سپیده‌دم");\n}\n
