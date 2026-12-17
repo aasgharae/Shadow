@@ -52,10 +52,11 @@ function getPlayer(state: RoleMatchState, id: number): RolePlayer | undefined {
 
 /** Builds one public dawn bulletin. Only actual death-causing events are disclosed;
  * visits, failed attacks, investigations and non-fatal actions remain secret. */
-export function buildDawnReport(
+export function buildDeathReport(
   state: RoleMatchState,
   displayNames: Readonly<Record<number, string>>,
-  fromEventIndex = state.nightEventStart ?? 0
+  fromEventIndex = 0,
+  heading = "🌅 گزارش سپیده‌دم"
 ): DawnReport {
   const deaths = getDeaths(state, fromEventIndex);
   const seen = new Set<number>();
