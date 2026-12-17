@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS game_matches (
 CREATE UNIQUE INDEX IF NOT EXISTS one_live_match_per_group_idx
   ON game_matches (group_id) WHERE status IN ('lobby', 'active');
 
+
+
+-- Durable gameplay snapshots and private interaction sessions.
+ALTER TABLE game_matches
+  ADD COLUMN IF NOT EXISTS state_json JSONB,
+  ADD COLUMN IF NOT EXISTS vote_session_json JSONB,
+  ADD COLUMN IF NOT EXISTS night_queue_json JSONB;
+
 CREATE TABLE IF NOT EXISTS game_players (
   match_id UUID NOT NULL REFERENCES game_matches(id) ON DELETE CASCADE,
   telegram_id BIGINT NOT NULL,
