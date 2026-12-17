@@ -18,7 +18,7 @@ A text-first Telegram social deduction game built around secret roles, competing
 
 ## Role design
 
-The current Persian role catalogue and ability rules are documented in [docs/ROLE_CATALOG.fa.md](docs/ROLE_CATALOG.fa.md). It is a design reference; role abilities are not yet wired into the live game engine.
+The current Persian role catalogue and ability rules are documented in [docs/ROLE_CATALOG.fa.md](docs/ROLE_CATALOG.fa.md). The role engine, private ballot flow, queued night-action flow, and dawn death bulletin are being integrated on the `feature/role-engine` branch. This is still a development build, not a production-ready public game.
 
 ## Stack
 
@@ -29,7 +29,7 @@ The current Persian role catalogue and ability rules are documented in [docs/ROL
 - Pino for structured logs
 - Vitest for tests
 
-The first milestone is the secure Telegram bot foundation and the group approval workflow. Redis, workers, and advanced game systems are intentionally deferred until actual load and queue requirements are measured.
+PostgreSQL stores the active role state, vote session, and queued night actions. The current gameplay controls are deliberately explicit while phase durations and timeout policy are not yet finalized; do not treat these development commands as the final autonomous match scheduler.
 
 ## Quick start
 
@@ -55,7 +55,7 @@ A group is not playable until approved. A public username or private invite link
 - `/start`, `/help` — private bot onboarding and help
 - `/register` — request group registration (group admins only)
 - `/status` — show group registration state
-- `/pending_groups` — list pending requests (bot admins only, private chat)
+- `/pending_groups` — list pending requests (bot admins only, private chat)\n- `/begin_vote` — open private daily ballots (group admin, approved group with an active match)\n- `/begin_night` — start the night and privately send role action buttons (group admin)\n- `/resolve_night` — resolve queued night actions and publish one dawn report (group admin)\n- `/actions` — reopen the current player’s private ability menu
 - `/approve_group ID`, `/reject_group ID` — decide a request (bot admins only, private chat)
 
 ## Security notes
@@ -63,7 +63,7 @@ A group is not playable until approved. A public username or private invite link
 - Never put role names, secret actions, or private results in callback data.
 - Telegram callback data is limited to 1–64 bytes; use opaque identifiers for future game actions.
 - Private actions require the user to have started the bot.
-- The game engine must remain independent of Telegram transport.
+- The role engine remains separate from the Telegram transport layer.\n- A player must have sent `/start` privately to receive ballot and ability keyboards.\n- The current phase controls are manually triggered by a group admin; automatic deadlines, missed-ballot policy, and restart-safe scheduling remain to be implemented.
 - Important state belongs in PostgreSQL. Do not rely on process memory as the source of truth.
 - Admin decisions and group registration changes are audited.
 
