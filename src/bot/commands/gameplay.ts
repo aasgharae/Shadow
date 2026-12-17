@@ -322,6 +322,8 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
       const rows = await sql`SELECT state_json FROM game_matches WHERE id = ${matchId} AND status = 'active'`;
       const state = rows[0]?.state_json as RoleMatchState | undefined;
       if (!state || state.phase !== "day" && state.phase !== "night") throw new Error("مرحله بازی تغییر کرده است.");
+      const caller = state.players.find(player => player.telegramId === ctx.from!.id);
+      if (!caller || caller.state !== "alive") throw new Error("فقط بازیکن زنده این بازی می‌تواند توانایی انتخاب کند.");
       await ctx.editMessageReplyMarkup({ reply_markup: targetKeyboard(state, kind, matchId, ctx.from.id) });
       await ctx.answerCallbackQuery({ text: "بازیکن موردنظر را انتخاب کن." });
       return;
@@ -390,7 +392,7 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
           if (!row.night_queue_json) throw new Error("صف فعالیت شبانه بسته شده است.");
           const queue = queueNightAction(row.state_json, row.night_queue_json, action);
           await saveState(tx, row, row.state_json, { queue });
-          return { phase, eventStart, state: row.state_json };
+          return { phase, eventStart, state: row.state_json, events: [] as RoleMatchState["events"], wolfIds: [] as number[] };
         }
         submitRoleAction(row.state_json, action);
         await saveState(tx, row, row.state_json);
@@ -398,15 +400,39 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
         const groupRows = await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`;
         return {
           phase, eventStart, state: row.state_json,
+          events: row.state_json.events.slice(eventStart),
+          wolfIds: row.state_json.players.filter(player => player.state === "alive" && player.factionKey === "wolves").map(player => player.telegramId),
           names: getNames(namesRows as unknown as Array<{ telegram_id: number | string; display_name: string | null }>),
           groupId: Number(groupRows[0]?.chat_id)
         };
       });
       await ctx.answerCallbackQuery({ text: "انتخاب تو ثبت شد و محرمانه می‌ماند." });
       await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() });
-      if (result.phase === "day" && result.names && result.groupId) {
-        const bulletin = buildDeathReport(result.state, result.names, result.eventStart, "⚖️ گزارش رویداد روز");
-        if (bulletin.deathCount > 0) await ctx.api.sendMessage(result.groupId, bulletin.text);
+      if (result.phase === "day") {
+        for (const event of result.events) {
+          if (event.type === "inspection" && event.targetId !== undefined) {
+            try { await ctx.api.sendMessage(ctx.from.id, `🔎 نتیجه بررسی بازیکن ${event.targetId}: ${event.detail}`); } catch { /* Private delivery unavailable. */ }
+          }
+          if (event.type === "detective_exposed_to_wolves") {
+            for (const wolfId of result.wolfIds) {
+              try { await ctx.api.sendMessage(wolfId, "🕵️ هویت کارآگاه برای تیم گرگ‌ها فاش شده است."); } catch { /* Private delivery unavailable. */ }
+            }
+          }
+        }
+        if (result.names && result.groupId) {
+          const bulletin = buildDeathReport(result.state, result.names, result.eventStart, "⚖️ گزارش رویداد روز");
+          if (bulletin.deathCount > 0) await ctx.api.sendMessage(result.groupId, bulletin.text);
+          const publicEvents = result.events.filter(event => ["mayor_declared","gunslinger_revealed","troublemaker_activated","wolves_silenced"].includes(event.type));
+          for (const event of publicEvents) {
+            const actor = result.state.players.find(player => player.telegramId === event.actorId);
+            const roleName = actor?.roleKey;
+            const publicText = event.type === "mayor_declared" ? "📣 یک بازیکن هویت کدخدا را اعلام کرد؛ رأی او از این پس دو برابر محاسبه می‌شود."
+              : event.type === "gunslinger_revealed" ? "🔫 تفنگدار هویت خود را آشکار کرد."
+              : event.type === "troublemaker_activated" ? "⚠️ دردسرساز هویت خود را اعلام کرد و توانایی‌اش را فعال ساخت."
+              : "⚒ آهنگر توانایی خود را فعال کرد؛ توانایی‌های تیم گرگ‌ها در شب پیش رو از کار می‌افتد.";
+            if (roleName) await ctx.api.sendMessage(result.groupId, publicText);
+          }
+        }
       }
       return;
     }
