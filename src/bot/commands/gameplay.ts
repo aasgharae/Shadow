@@ -262,7 +262,8 @@ export async function resolveNightPhase(ctx: Context): Promise<void> {
   await ctx.api.sendMessage(result.groupId, report.text);
   await sendPrivateNightResults(ctx, result.state);
   for (const player of getAlive(result.state)) {
-    try { await sendActionMenu(ctx, result.state, player.telegramId, "day"); } catch { /* Private chat may not be available. */ }\n  }
+    try { await sendActionMenu(ctx, result.state, player.telegramId, "day"); } catch { /* Private chat may not be available. */ }
+  }
 }
 
 async function sendPrivateNightResults(ctx: Context, state: RoleMatchState): Promise<void> {
