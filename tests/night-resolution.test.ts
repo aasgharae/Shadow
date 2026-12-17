@@ -64,4 +64,14 @@ describe("queued night resolution",()=>{
     expect(resolved.players[1]?.state).toBe("alive");
     expect(resolved.players[2]?.state).toBe("dead");
   });
+  it("redirects a vampire team's attack when Shadow Rider has armed soul exchange",()=>{
+    const initial=startRoleMatch(createRoleMatch("soul-vampire",[p(1,"vampire","vampires"),p(2,"shadow_rider","vampire_slayers"),p(3,"villager","village")]));
+    const {state,queue}=beginQueuedNight(initial);
+    let next=queueNightAction(state,queue,{kind:"vampire_attack",actorId:1,targetId:2});
+    next=queueNightAction(state,next,{kind:"soul_exchange",actorId:2,targetId:3});
+    const resolved=resolveNightActionQueue(state,next);
+    expect(resolved.players[1]?.state).toBe("alive");
+    expect(resolved.players[2]?.state).toBe("dead");
+    expect(resolved.events.some(e=>e.type==="death"&&e.targetId===3&&e.detail==="shadow_rider_soul_exchange")).toBe(true);
+  });
 });
