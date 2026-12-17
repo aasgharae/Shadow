@@ -113,9 +113,9 @@ async function saveState(tx: TransactionSql, row: MatchRow, state: RoleMatchStat
   }
 }
 
-function targetKeyboard(state: RoleMatchState, action: RoleAction["kind"], matchId: string): InlineKeyboard {
+function targetKeyboard(state: RoleMatchState, action: RoleAction["kind"], matchId: string, actorId: number): InlineKeyboard {
   const keyboard = new InlineKeyboard();
-  const targets = getAlive(state);
+  const targets = getAlive(state).filter(target => target.telegramId !== actorId);
   for (let i = 0; i < targets.length; i++) {
     const target = targets[i]!;
     const label = `بازیکن ${target.telegramId}`;
@@ -305,7 +305,7 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
       const rows = await sql`SELECT state_json FROM game_matches WHERE id = ${matchId} AND status = 'active'`;
       const state = rows[0]?.state_json as RoleMatchState | undefined;
       if (!state || state.phase !== "day" && state.phase !== "night") throw new Error("مرحله بازی تغییر کرده است.");
-      await ctx.editMessageReplyMarkup({ reply_markup: targetKeyboard(state, kind, matchId) });
+      await ctx.editMessageReplyMarkup({ reply_markup: targetKeyboard(state, kind, matchId, ctx.from.id) });
       await ctx.answerCallbackQuery({ text: "بازیکن موردنظر را انتخاب کن." });
       return;
     }
