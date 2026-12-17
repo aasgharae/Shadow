@@ -102,4 +102,11 @@ describe("queued night resolution",()=>{
     expect(resolved.players.filter(player=>player.roleKey==="vampire"&&player.state==="dead")).toHaveLength(1);
     expect(resolved.players[2]?.state).toBe("alive");
   });
+  it("rejects self-targeting and dead targets before storing a night action",()=>{
+    const initial=startRoleMatch(createRoleMatch("invalid-night-target",[p(1,"werewolf","wolves"),p(2,"villager","village")]));
+    const {state,queue}=beginQueuedNight(initial);
+    expect(()=>queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:1})).toThrow(/target/);
+    state.players[1]!.state="dead";
+    expect(()=>queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:2})).toThrow(/target/);
+  });
 });
