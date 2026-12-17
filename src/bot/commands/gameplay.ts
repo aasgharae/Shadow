@@ -173,11 +173,11 @@ async function sendActionMenu(ctx: Context, state: RoleMatchState, playerId: num
     if (action.needsTarget) {
       const code = Object.entries(ACTION_CODES).find(([, kind]) => kind === action.kind)?.[0];
       if (!code) continue;
-      keyboard.text(ACTION_LABELS[action.kind], `menu:${compactId(state.id)}:${code}`).row();
+      keyboard.text(ACTION_LABELS[action.kind] ?? action.kind, `menu:${compactId(state.id)}:${code}`).row();
     } else {
       const code = Object.entries(ACTION_CODES).find(([, kind]) => kind === action.kind)?.[0];
       if (!code) continue;
-      keyboard.text(ACTION_LABELS[action.kind], `n:${compactId(state.id)}:${code}:0`).row();
+      keyboard.text(ACTION_LABELS[action.kind] ?? action.kind, `n:${compactId(state.id)}:${code}:0`).row();
     }
   }
   await ctx.api.sendMessage(playerId, phase === "night" ? "🌙 شب آغاز شده است. توانایی محرمانه‌ات را انتخاب کن:" : "☀️ روز است. توانایی روزانه‌ات را انتخاب کن:", { reply_markup: keyboard });
@@ -255,7 +255,7 @@ export async function resolveNightPhase(ctx: Context): Promise<void> {
     const state = resolveNightActionQueue(row.state_json, row.night_queue_json);
     await saveState(tx, row, state, { queue: null, vote: null });
     const players = await tx`SELECT gp.telegram_id, pp.display_name FROM game_players gp LEFT JOIN player_profiles pp ON pp.telegram_id = gp.telegram_id WHERE gp.match_id = ${row.id}`;
-    return { state, names: getNames(players as Array<{ telegram_id: number | string; display_name: string | null }>), groupId: Number((await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`)[0]?.chat_id) };
+    return { state, names: getNames(players as unknown as Array<{ telegram_id: number | string; display_name: string | null }>), groupId: Number((await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`)[0]?.chat_id) };
   });
   if ("error" in result) { await ctx.reply(result.error); return; }
   const report = buildDawnReport(result.state, result.names);
