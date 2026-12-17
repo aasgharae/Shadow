@@ -289,16 +289,25 @@ async function sendPrivateNightResults(ctx: Context, state: RoleMatchState): Pro
 export async function openPersonalActions(ctx: Context): Promise<void> {
   if (ctx.chat?.type !== "private" || !ctx.from) { await ctx.reply("این دستور را در گفت‌وگوی خصوصی ربات اجرا کن."); return; }
   const rows = await sql`
-    SELECT gm.id, gm.state_json FROM game_matches gm
+    SELECT gm.id, gm.group_id, gm.phase, gm.state_json, gm.vote_session_json, gm.night_queue_json
+    FROM game_matches gm
     JOIN game_players gp ON gp.match_id = gm.id
     WHERE gp.telegram_id = ${ctx.from.id} AND gm.status = 'active'
     ORDER BY gm.created_at DESC LIMIT 1
   `;
-  const row = rows[0] as { id: string; state_json: RoleMatchState | null } | undefined;
-  if (!row?.state_json) { await ctx.reply("بازی فعالی برای تو پیدا نشد."); return; }
-  const phase = row.state_json.phase;
+  const found = rows[0] as MatchRow | undefined;
+  if (!found) { await ctx.reply("بازی فعالی برای تو پیدا نشد."); return; }
+  const state = found.state_json ?? await sql.begin(async tx => {
+    const locked = await tx`SELECT id, group_id, phase, state_json, vote_session_json, night_queue_json FROM game_matches WHERE id = ${found.id} FOR UPDATE`;
+    const current = locked[0] as MatchRow | undefined;
+    if (!current) throw new Error("بازی فعال پیدا نشد.");
+    const initialized = await loadState(tx, current);
+    await saveState(tx, current, initialized);
+    return initialized;
+  });
+  const phase = state.phase;
   if (phase !== "day" && phase !== "night") { await ctx.reply("در این مرحله امکان استفاده از توانایی وجود ندارد."); return; }
-  await sendActionMenu(ctx, row.state_json, ctx.from.id, phase);
+  await sendActionMenu(ctx, state, ctx.from.id, phase);
 }
 
 export async function handleGameplayCallback(ctx: Context): Promise<void> {
