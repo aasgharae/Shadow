@@ -59,6 +59,10 @@ export function queueNightAction(
   }
   const actor = state.players.find(p => p.telegramId === action.actorId);
   if (!actor || actor.state !== "alive") throw new Error("Only living players may queue an action");
+  if ("targetId" in action) {
+    const target = state.players.find(p => p.telegramId === action.targetId);
+    if (!target || target.state !== "alive" || target.telegramId === actor.telegramId) throw new Error("Invalid night-action target");
+  }
   if (queue.actions.some(existing =>
     existing.actorId === action.actorId && existing.kind === action.kind
   )) throw new Error("This player has already queued this ability tonight");
