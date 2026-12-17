@@ -209,7 +209,7 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       kill(s,target!,"gunslinger"); s.events.push({type:"gunslinger_revealed",actorId:actor.telegramId}); break;
     case "blacksmith":
       if(s.phase!=="day"||actor.roleKey!=="blacksmith"||once(s,useKey("blacksmith"))) throw new Error("Blacksmith unavailable");
-      mark(s,useKey("blacksmith")); s.events.push({type:"wolves_silenced",detail:"next_night_all_wolf_abilities"}); break;
+      mark(s,useKey("blacksmith")); s.events.push({type:"wolves_silenced",actorId:actor.telegramId,detail:"next_night_all_wolf_abilities"}); break;
     case "choose_lovers":
       if(actor.roleKey!=="goddess_of_love"||s.phase!=="setup"||a.firstId===a.secondId||once(s,useKey("lovers"))) throw new Error("Lover selection unavailable");
       { const x=player(s,a.firstId),y=player(s,a.secondId); if(!x||!y||!alive(x)||!alive(y)) throw new Error("Invalid lovers"); x.loverId=y.telegramId; y.loverId=x.telegramId; mark(s,useKey("lovers")); } break;
