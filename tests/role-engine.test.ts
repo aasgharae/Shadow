@@ -28,6 +28,26 @@ describe("SHADOWS role engine",()=>{
     expect(s.finished).toBe(true);
     expect(s.winnerIds).toEqual([1]);
   });
+
+  it("lets the Pacifist cancel the daily vote only once and before voting starts",()=>{
+    const s=startRoleMatch(createRoleMatch("pacifist-once",[
+      p(1,"pacifist","village"),p(2,"villager","village"),p(3,"villager","village")
+    ]));
+    submitRoleAction(s,{kind:"pacify",actorId:1});
+    expect(s.pacifistCancelledDay).toBe(1);
+    expect(()=>submitRoleAction(s,{kind:"pacify",actorId:1})).toThrow(/once/);
+    s.day=2;
+    expect(()=>submitRoleAction(s,{kind:"pacify",actorId:1})).toThrow(/once/);
+  });
+
+  it("does not allow the Pacifist to cancel after voting has begun",()=>{
+    const s=startRoleMatch(createRoleMatch("pacifist-late",[
+      p(1,"pacifist","village"),p(2,"villager","village")
+    ]));
+    s.phase="voting";
+    expect(()=>submitRoleAction(s,{kind:"pacify",actorId:1})).toThrow(/before voting starts/);
+  });
+
   it("keeps the Original Vampire imprisoned until the Sheriff dies",()=>{
     const s=startRoleMatch(createRoleMatch("v",[p(1,"original_vampire","vampires"),p(2,"sheriff","village"),p(3,"vampire","vampires"),p(4,"villager","village"),p(5,"villager","village")]));
     expect(()=>submitRoleAction(s,{kind:"convert",actorId:1,targetId:4})).toThrow();
