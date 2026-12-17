@@ -59,10 +59,9 @@ describe("queued night resolution",()=>{
     const {state,queue}=beginQueuedNight(initial);
     const next=queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:2});
     const resolved=resolveNightActionQueue(state,next);
-    expect(resolved.players[1]?.state).toBe("alive");
-    expect(resolved.players[1]?.roleKey).toBe("werewolf");
-    expect(resolved.players[1]?.state).toBe("alive");
-    expect(resolved.players[2]?.state).toBe("dead");
+    expect(resolved.players[0]?.state).toBe("alive");
+    expect(resolved.players[0]?.roleKey).toBe("werewolf");
+    expect(resolved.players[1]?.state).toBe("dead");
   });
   it("redirects a vampire team's attack when Shadow Rider has armed soul exchange",()=>{
     const initial=startRoleMatch(createRoleMatch("soul-vampire",[p(1,"vampire","vampires"),p(2,"shadow_rider","vampire_slayers"),p(3,"villager","village")]));
