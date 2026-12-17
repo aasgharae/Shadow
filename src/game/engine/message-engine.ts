@@ -100,3 +100,11 @@ export function buildDeathReport(
   };
 }
 
+
+export function buildDawnReport(
+  state: RoleMatchState,
+  displayNames: Readonly<Record<number, string>>,
+  fromEventIndex = state.nightEventStart ?? 0
+): DawnReport {
+  return buildDeathReport(state, displayNames, fromEventIndex, "🌅 گزارش سپیده‌دم");
+}
