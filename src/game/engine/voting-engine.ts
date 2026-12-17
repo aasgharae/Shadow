@@ -16,6 +16,18 @@ export interface VoteResult {
   message: string;
 }
 
+/** Starts the daily vote unless the Pacifist has already cancelled it. Returns false when cancelled. */
+export function beginVoting(state: RoleMatchState): boolean {
+  if (state.finished || state.phase !== "day") throw new Error("Voting can only start during the day");
+  if (state.pacifistCancelledDay === state.day) {
+    state.events.push({ type: "daily_vote_cancelled", detail: "pacifist" });
+    return false;
+  }
+  state.phase = "voting";
+  state.events.push({ type: "voting_started", detail: String(state.day) });
+  return true;
+}
+
 /** Opens one private-ballot session for the current day. */
 export function openVote(state: RoleMatchState): VoteSession {
   if (state.finished || state.phase !== "voting") throw new Error("Voting phase is not active");
