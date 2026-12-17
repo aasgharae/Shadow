@@ -15,7 +15,7 @@ import {
   beginQueuedNight, queueNightAction, resolveNightActionQueue,
   type NightActionQueue
 } from "../../game/engine/night-resolution.js";
-import { buildDawnReport } from "../../game/engine/message-engine.js";
+import { buildDeathReport } from "../../game/engine/message-engine.js";
 
 type MatchRow = {
   id: string;
@@ -258,7 +258,7 @@ export async function resolveNightPhase(ctx: Context): Promise<void> {
     return { state, names: getNames(players as unknown as Array<{ telegram_id: number | string; display_name: string | null }>), groupId: Number((await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`)[0]?.chat_id) };
   });
   if ("error" in result) { await ctx.reply(result.error); return; }
-  const report = buildDawnReport(result.state, result.names);
+  const report = buildDeathReport(result.state, result.names, result.state.nightEventStart ?? 0, "🌅 گزارش سپیده‌دم");
   await ctx.api.sendMessage(result.groupId, report.text);
   await sendPrivateNightResults(ctx, result.state);
   for (const player of getAlive(result.state)) {
