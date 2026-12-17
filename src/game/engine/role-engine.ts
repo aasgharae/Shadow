@@ -292,8 +292,11 @@ export function submitRoleAction(s: RoleMatchState, a: RoleAction): RoleMatchSta
       if(actor.roleKey!=="troublemaker"||s.phase!=="day"||once(s,useKey("troublemaker"))) throw new Error("Troublemaker unavailable");
       mark(s,useKey("troublemaker")); s.events.push({type:"troublemaker_activated",actorId:actor.telegramId,detail:"two_day_votes"}); break;
     case "pacify":
-      if(actor.roleKey!=="pacifist"||s.phase!=="day") throw new Error("Pacifist unavailable");
-      s.pacifistCancelledDay=s.day;s.events.push({type:"execution_cancelled",actorId:actor.telegramId}); break;
+      if(actor.roleKey!=="pacifist"||s.phase!=="day"||once(s,useKey("pacify"))) throw new Error("Pacifist ability unavailable: it can be used once before voting starts");
+      mark(s,useKey("pacify"));
+      s.pacifistCancelledDay=s.day;
+      s.events.push({type:"pacifist_cancelled_daily_vote",actorId:actor.telegramId,detail:"once_per_match_before_voting"});
+      break;
     case "cult_invite":
       if(actor.factionKey!=="cult"||!["cult_leader","cultist"].includes(actor.roleKey)||s.phase!=="night"||!living(s).some(p=>p.roleKey==="cult_leader")) throw new Error("Cult invitation unavailable");
       if(target!.roleKey==="original_vampire") {
