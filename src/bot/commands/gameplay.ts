@@ -1,4 +1,5 @@
 import { InlineKeyboard, type Context } from "grammy";
+import type { TransactionSql } from "postgres";
 import { sql } from "../../infra/db/client.js";
 import {
   createRoleMatch, startRoleMatch, submitRoleAction, type RoleAction,
@@ -32,7 +33,7 @@ const ACTION_CODES: Record<string, RoleAction["kind"]> = {
   oi: "oil", ig: "ignite", sh: "shoot", bs: "blacksmith",
   ma: "declare_mayor", tr: "declare_troublemaker", pa: "pacify", vi: "visit"
 };
-const ACTION_LABELS: Record<RoleAction["kind"], string> = {
+const ACTION_LABELS: Partial<Record<RoleAction["kind"], string>> = {
   sleep: "خواباندن همه", freeze: "منجمد کردن", soul_exchange: "تبادل روح",
   protect: "محافظت", convert: "تبدیل به خون‌آشام", vampire_visit: "مراجعه خون‌آشام",
   cult_invite: "دعوت به فرقه", inspect: "بررسی نقش", hunt: "ردیابی فرقه",
@@ -62,7 +63,7 @@ async function assertGroupAdmin(ctx: Context): Promise<boolean> {
   } catch { return false; }
 }
 
-async function lockMatch(tx: typeof sql, chatId: number): Promise<MatchRow | undefined> {
+async function lockMatch(tx: TransactionSql, chatId: number): Promise<MatchRow | undefined> {
   const rows = await tx`
     SELECT gm.id, gm.group_id, gm.phase, gm.state_json, gm.vote_session_json, gm.night_queue_json
     FROM game_matches gm
@@ -73,7 +74,7 @@ async function lockMatch(tx: typeof sql, chatId: number): Promise<MatchRow | und
   return rows[0] as MatchRow | undefined;
 }
 
-async function loadState(tx: typeof sql, row: MatchRow): Promise<RoleMatchState> {
+async function loadState(tx: TransactionSql, row: MatchRow): Promise<RoleMatchState> {
   if (row.state_json) return row.state_json;
   const records = await tx`
     SELECT gp.telegram_id, gp.state, gp.role_key, gp.faction_key
@@ -91,7 +92,7 @@ async function loadState(tx: typeof sql, row: MatchRow): Promise<RoleMatchState>
   return state;
 }
 
-async function saveState(tx: typeof sql, row: MatchRow, state: RoleMatchState, extra?: {
+async function saveState(tx: TransactionSql, row: MatchRow, state: RoleMatchState, extra?: {
   vote?: VoteSession | null;
   queue?: NightActionQueue | null;
 }): Promise<void> {
@@ -254,7 +255,7 @@ export async function resolveNightPhase(ctx: Context): Promise<void> {
     const state = resolveNightActionQueue(row.state_json, row.night_queue_json);
     await saveState(tx, row, state, { queue: null, vote: null });
     const players = await tx`SELECT gp.telegram_id, pp.display_name FROM game_players gp LEFT JOIN player_profiles pp ON pp.telegram_id = gp.telegram_id WHERE gp.match_id = ${row.id}`;
-    return { state, names: getNames(players), groupId: Number((await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`)[0]?.chat_id) };
+    return { state, names: getNames(players as Array<{ telegram_id: number | string; display_name: string | null }>), groupId: Number((await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`)[0]?.chat_id) };
   });
   if ("error" in result) { await ctx.reply(result.error); return; }
   const report = buildDawnReport(result.state, result.names);
