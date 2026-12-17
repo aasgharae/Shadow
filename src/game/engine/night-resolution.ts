@@ -143,12 +143,17 @@ export function resolveNightActionQueue(
     if (action.kind === "vampire_attack") {
       if (vampireTeamAttackResolved) continue;
       vampireTeamAttackResolved = true;
-      const ballots = queue.actions.filter((item): item is Extract<RoleAction, {kind:"vampire_attack"}> => item.kind === "vampire_attack")
-        .filter(item => {
-          const voter = draft.players.find(p => p.telegramId === item.actorId);
-          return voter?.state === "alive" && voter.roleKey === "vampire" &&
-            !(voter.frozenUntilNight !== undefined && voter.frozenUntilNight >= draft.night);
-        });
+      const vampireBallots = queue.actions.filter((item): item is Extract<RoleAction, {kind:"vampire_attack"}> => item.kind === "vampire_attack");
+      for (const ballot of vampireBallots) {
+        const voter = draft.players.find(p => p.telegramId === ballot.actorId);
+        if (!voter || voter.state !== "alive") recordCancelled(draft, ballot, "actor_not_alive");
+        else if (voter.frozenUntilNight !== undefined && voter.frozenUntilNight >= draft.night) recordCancelled(draft, ballot, "Player is frozen this night");
+      }
+      const ballots = vampireBallots.filter(item => {
+        const voter = draft.players.find(p => p.telegramId === item.actorId);
+        return voter?.state === "alive" && voter.roleKey === "vampire" &&
+          !(voter.frozenUntilNight !== undefined && voter.frozenUntilNight >= draft.night);
+      });
       const [targetId] = chooseTeamTargets(draft, ballots, 1);
       const actor = ballots.map(item => draft.players.find(p => p.telegramId === item.actorId))
         .find((candidate): candidate is NonNullable<typeof candidate> => Boolean(candidate && candidate.state === "alive" && candidate.roleKey === "vampire"));
