@@ -375,18 +375,30 @@ export async function handleGameplayCallback(ctx: Context): Promise<void> {
         const rows = await tx`SELECT id, group_id, phase, state_json, vote_session_json, night_queue_json FROM game_matches WHERE id = ${matchId} FOR UPDATE`;
         const row = rows[0] as MatchRow | undefined;
         if (!row?.state_json) throw new Error("بازی فعال نیست.");
-        if (row.state_json.phase === "night") {
+        const phase = row.state_json.phase;
+        const eventStart = row.state_json.events.length;
+        if (phase === "night") {
           if (!row.night_queue_json) throw new Error("صف فعالیت شبانه بسته شده است.");
           const queue = queueNightAction(row.state_json, row.night_queue_json, action);
           await saveState(tx, row, row.state_json, { queue });
-        } else {
-          submitRoleAction(row.state_json, action);
-          await saveState(tx, row, row.state_json);
+          return { phase, eventStart, state: row.state_json };
         }
-        return true;
+        submitRoleAction(row.state_json, action);
+        await saveState(tx, row, row.state_json);
+        const namesRows = await tx`SELECT gp.telegram_id, pp.display_name FROM game_players gp LEFT JOIN player_profiles pp ON pp.telegram_id = gp.telegram_id WHERE gp.match_id = ${row.id}`;
+        const groupRows = await tx`SELECT chat_id FROM registered_groups WHERE id = ${row.group_id}`;
+        return {
+          phase, eventStart, state: row.state_json,
+          names: getNames(namesRows as unknown as Array<{ telegram_id: number | string; display_name: string | null }>),
+          groupId: Number(groupRows[0]?.chat_id)
+        };
       });
-      await ctx.answerCallbackQuery({ text: result ? "انتخاب تو ثبت شد و محرمانه می‌ماند." : "ثبت نشد." });
+      await ctx.answerCallbackQuery({ text: "انتخاب تو ثبت شد و محرمانه می‌ماند." });
       await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() });
+      if (result.phase === "day" && result.names && result.groupId) {
+        const bulletin = buildDeathReport(result.state, result.names, result.eventStart, "⚖️ گزارش رویداد روز");
+        if (bulletin.deathCount > 0) await ctx.api.sendMessage(result.groupId, bulletin.text);
+      }
       return;
     }
   } catch (error) {
