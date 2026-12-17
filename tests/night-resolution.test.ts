@@ -73,4 +73,33 @@ describe("queued night resolution",()=>{
     expect(resolved.players[2]?.state).toBe("dead");
     expect(resolved.events.some(e=>e.type==="death"&&e.targetId===3&&e.detail==="shadow_rider_soul_exchange")).toBe(true);
   });
+  it("uses the wolf pack's majority target instead of the lowest player ID",()=>{
+    const initial=startRoleMatch(createRoleMatch("wolf-vote",[p(1,"werewolf","wolves"),p(2,"alpha_wolf","wolves"),p(3,"wolf_cub","wolves"),p(4,"villager","village"),p(5,"villager","village")]));
+    const {state,queue}=beginQueuedNight(initial);
+    let next=queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:5});
+    next=queueNightAction(state,next,{kind:"wolf_attack",actorId:2,targetId:4});
+    next=queueNightAction(state,next,{kind:"wolf_attack",actorId:3,targetId:4});
+    const resolved=resolveNightActionQueue(state,next);
+    expect(resolved.players[3]?.state).toBe("dead");
+    expect(resolved.players[4]?.state).toBe("alive");
+  });
+
+  it("allows multiple wolves to vote for the same target but one ballot per wolf",()=>{
+    const initial=startRoleMatch(createRoleMatch("wolf-duplicate-vote",[p(1,"werewolf","wolves"),p(2,"alpha_wolf","wolves"),p(3,"villager","village")]));
+    const {state,queue}=beginQueuedNight(initial);
+    let next=queueNightAction(state,queue,{kind:"wolf_attack",actorId:1,targetId:3});
+    next=queueNightAction(state,next,{kind:"wolf_attack",actorId:2,targetId:3});
+    expect(next.actions).toHaveLength(2);
+    expect(()=>queueNightAction(state,next,{kind:"wolf_attack",actorId:1,targetId:2})).toThrow(/already queued/);
+  });
+
+  it("resolves the vampire team's attack only once even when several vampires vote",()=>{
+    const initial=startRoleMatch(createRoleMatch("vampire-team-vote",[p(1,"vampire","vampires"),p(2,"vampire","vampires"),p(3,"legendary_killer","vampire_slayers")]));
+    const {state,queue}=beginQueuedNight(initial);
+    let next=queueNightAction(state,queue,{kind:"vampire_attack",actorId:1,targetId:3});
+    next=queueNightAction(state,next,{kind:"vampire_attack",actorId:2,targetId:3});
+    const resolved=resolveNightActionQueue(state,next);
+    expect(resolved.players.filter(player=>player.roleKey==="vampire"&&player.state==="dead")).toHaveLength(1);
+    expect(resolved.players[2]?.state).toBe("alive");
+  });
 });
